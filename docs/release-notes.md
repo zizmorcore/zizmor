@@ -29,6 +29,10 @@ of `zizmor`.
 - zizmor now has full support for inputs that use SHA-256 style Git repositories
   instead of SHA-1 (#2609)
 
+- The [secrets-inherit] audit now also flags reusable workflows that declare
+  `#!yaml on.workflow_call.secrets: inherit`, since this forces every caller to
+  hand over all of their secrets (#1673)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally
@@ -38,6 +42,9 @@ of `zizmor`.
 - Fixed a bug where [unpinned-images] would produce an imprecise
   finding when one or more Docker images are selected through
   a `case(...)` expression (#2618)
+
+- Fixed a deserialization failure that caused zizmor to skip *all* audits on
+  any reusable workflow declaring `#!yaml on.workflow_call.secrets: inherit` (#1673)
 
 ## 1.33.1
 

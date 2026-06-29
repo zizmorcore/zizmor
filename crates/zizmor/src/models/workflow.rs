@@ -8,7 +8,7 @@ use github_actions_models::{
     common::{self, CacheMode, expr::LoE},
     workflow::{
         self, TriggerSyntax,
-        event::{BareEvent, OptionalBody},
+        event::{BareEvent, OptionalBody, WorkflowCall, WorkflowCallSecrets},
         job,
     },
 };
@@ -222,6 +222,19 @@ impl Workflow {
             .workflow_call
             .is_present()
             .then(|| self.trigger_location(BareEvent::WorkflowCall))
+    }
+
+    /// Whether this workflow declares `on.workflow_call.secrets: inherit`,
+    /// i.e. whether it's a reusable workflow that unconditionally inherits
+    /// all of its caller's secrets.
+    pub(crate) fn has_workflow_call_secrets_inherit(&self) -> bool {
+        matches!(
+            &self.on.events.workflow_call,
+            OptionalBody::Body(WorkflowCall {
+                secrets: Some(WorkflowCallSecrets::Inherit),
+                ..
+            })
+        )
     }
 
     /// Whether this workflow is triggered by exactly one event.
