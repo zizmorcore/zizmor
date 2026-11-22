@@ -81,6 +81,14 @@ impl Document {
             .any(|node| node.anchor().is_some())
     }
 
+    /// Whether an alias in this stream uses the given anchor name.
+    pub fn references_anchor(&self, name: &str) -> bool {
+        self.stream()
+            .nodes()
+            .iter()
+            .any(|node| matches!(node.kind, NodeKind::Alias { name: alias, .. } if alias == name))
+    }
+
     fn node(&self, id: NodeId) -> &Node<'_> {
         &self.stream().nodes()[id.index()]
     }
@@ -206,5 +214,12 @@ mod tests {
         let doc = Document::new("a: |\n  text\nb: 2 # belongs to b\n").unwrap();
         let a = doc.entry_range(&route!("a")).unwrap();
         assert!(doc.comments(a).is_empty());
+    }
+
+    #[test]
+    fn test_tagged_scalar() {
+        let doc = Document::new("!!map\n!!str if: !!str |\n  true\n").unwrap();
+        let range = doc.value_range(&route!("if")).unwrap().unwrap();
+        assert_eq!(&doc.source()[range], "|\n  true\n");
     }
 }
