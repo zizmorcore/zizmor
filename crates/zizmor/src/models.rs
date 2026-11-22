@@ -92,15 +92,8 @@ pub(crate) trait Validatable<'de> {
 
     fn validator() -> &'static jsonschema::Validator;
 
-    fn validate(contents: &'de str) -> Result<Self::Target, CollectionError> {
-        let options = astral_yaml::ParseOptions {
-            allow_under_indented_flow_nodes: true,
-            ..Default::default()
-        };
-        let stream = astral_yaml::parse_with_options(contents, options)
-            .map_err(|e| CollectionError::Syntax(e.into()))?;
-
-        match astral_yaml_serde::from_stream::<Self::Target>(&stream) {
+    fn validate(stream: &astral_yaml::Stream<'de>) -> Result<Self::Target, CollectionError> {
+        match astral_yaml_serde::from_stream::<Self::Target>(stream) {
             Ok(value) => Ok(value),
             Err(e) => {
                 // `astral-yaml` has already checked for syntax errors, including
@@ -116,7 +109,7 @@ pub(crate) trait Validatable<'de> {
                 //
                 // The above links show the problem for serde-yaml, but are true
                 // for all serde implementations more generally.
-                let value = astral_yaml_serde::from_stream::<serde_json::Value>(&stream)
+                let value = astral_yaml_serde::from_stream::<serde_json::Value>(stream)
                     .map_err(|e| CollectionError::Schema(e.into()))?;
 
                 // We know we have valid YAML, so one of two things happened here:
