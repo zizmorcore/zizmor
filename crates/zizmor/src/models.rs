@@ -94,16 +94,8 @@ pub(crate) trait Validatable<'de> {
 
     fn validator() -> &'static jsonschema::Validator;
 
-    fn validate(contents: &'de str) -> Result<Self::Target, CollectionError> {
-        let policy = astral_yaml_serde::DeserializationPolicy {
-            parse_options: astral_yaml::ParseOptions {
-                allow_under_indented_flow_nodes: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        match astral_yaml_serde::from_str_with_policy::<Self::Target>(contents, policy) {
+    fn validate(stream: &astral_yaml::Stream<'de>) -> Result<Self::Target, CollectionError> {
+        match astral_yaml_serde::from_stream::<Self::Target>(stream) {
             Ok(value) => Ok(value),
             Err(e) if e.kind == astral_yaml_serde::ErrorKind::Syntax => {
                 Err(CollectionError::Syntax(e.into()))
@@ -134,9 +126,7 @@ pub(crate) trait Validatable<'de> {
                 // The above links show the problem for serde-yaml, but are true
                 // for all serde implementations more generally.
 
-                match astral_yaml_serde::from_str_with_policy::<Option<Self::Skeleton>>(
-                    contents, policy,
-                ) {
+                match astral_yaml_serde::from_stream::<Option<Self::Skeleton>>(stream) {
                     // We know we have valid YAML, so one of two things happened here:
                     // 1. The input is semantically valid, but we have a bug in
                     //    `github-actions-models`.
