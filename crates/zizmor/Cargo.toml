@@ -30,6 +30,7 @@ tty-tests = []
 annotate-snippets.workspace = true
 anstream.workspace = true
 anyhow.workspace = true
+astral-yaml-serde.workspace = true
 async-compression.workspace = true
 async-trait.workspace = true
 camino = { workspace = true, features = ["serde1"] }
