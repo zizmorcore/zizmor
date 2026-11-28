@@ -19,7 +19,7 @@ use reqwest::{
     retry,
 };
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use tar::Archive;
 use thiserror::Error;
 use tracing::instrument;
@@ -35,6 +35,28 @@ use crate::{
 
 mod lineref;
 mod pktline;
+
+const FETCH_WORKFLOWS_QUERY: &str = r#"
+    query FetchWorkflows($owner: String!, $repo: String!, $expression: String!) {
+      repository(owner: $owner, name: $repo) {
+        object(expression: $expression) {
+          ... on Tree {
+            entries {
+              path
+              mode
+              oid
+              object {
+                ... on Blob {
+                  text
+                  isTruncated
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+"#;
 
 /// Represents different types of GitHub hosts.
 #[derive(Clone, Debug, PartialEq)]
@@ -168,6 +190,12 @@ pub(crate) enum ClientError {
     /// An accessed repository is missing or private.
     #[error("can't access {owner}/{repo}: missing or you have no access")]
     RepoMissingOrPrivate { owner: String, repo: String },
+    /// The fast path for fetching workflows failed.
+    #[error("couldn't fetch workflows from {slug}: {context}")]
+    FetchWorkflows { slug: String, context: &'static str },
+    /// A GraphQL query failed.
+    #[error("couldn't complete graphql query")]
+    GraphQL,
     /// Any of the errors above, wrapped from concurrent contexts.
     #[error(transparent)]
     Inner(#[from] Arc<Self>),
@@ -359,6 +387,42 @@ impl Client {
                 options: http_cache_options,
             })))
             .build()
+    }
+
+    /// Issue a GraphQL query to GitHub's GraphQL API, deserializing into the
+    /// given type.
+    async fn graphql<T>(&self, query: serde_json::Value) -> Result<T, ClientError>
+    where
+        T: DeserializeOwned,
+    {
+        let url = format!("{host}/graphql", host = self.api_base);
+
+        #[derive(Deserialize)]
+        #[serde(rename_all = "lowercase")]
+        enum Fallible<T> {
+            Errors(Vec<serde_json::Value>),
+            Data(T),
+        }
+
+        let resp = self
+            .api_client
+            .post(url)
+            .json(&query)
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Fallible<T>>()
+            .await?;
+
+        match resp {
+            Fallible::Errors(values) => {
+                // NOTE: logged directly rather than added to the error type because
+                // these can be huge/opaque/not easy to present.
+                tracing::warn!("graphql query produced an error response: {values:?}");
+                Err(ClientError::GraphQL)
+            }
+            Fallible::Data(data) => Ok(data),
+        }
     }
 
     async fn list_refs(&self, slug: &Slug<'_>) -> Result<Vec<RemoteHead>, ClientError> {
@@ -788,55 +852,129 @@ impl Client {
 
         tracing::debug!("fetching workflows for {slug}");
 
-        // It'd be nice if the GitHub contents API allowed us to retrieve
-        // all file contents with a directory listing, but it doesn't.
-        // Instead, we make `N+1` API calls: one to list the workflows
-        // directory, and `N` for the constituent workflow files.
-        let url = format!(
-            "{api_base}/repos/{owner}/{repo}/contents/.github/workflows",
-            api_base = self.api_base
-        );
-        let resp: Vec<File> = self
-            .api_client
-            .get(&url)
-            .query(&[("ref", slug.git_ref())])
-            .send()
-            .await
-            .map_err(ClientError::from)?
-            .error_for_status()
-            .map_err(|err| match err {
-                // TODO: Disambiguate a 404 from missing repo vs missing workflows dir.
-                e if e.status() == Some(StatusCode::NOT_FOUND) => {
-                    CollectionError::RemoteWithoutWorkflows(ClientError::from(e), slug.to_string())
-                }
-                e => ClientError::from(e).into(),
-            })?
-            .json()
-            .await
-            .map_err(ClientError::from)?;
+        // We query GraphQL for all files under `.github/workflows` at the current
+        // ref at once.
+        #[derive(Deserialize)]
+        struct Entry {
+            // NOTE: Technically this is nullable but that should never happen here.
+            path: String,
+            mode: u32,
+            oid: String,
+            object: Option<Blob>,
+        }
 
-        for file in resp {
-            let Some(kind) = InputKind::from_path(CollectionContext::repository_root(
-                Utf8Path::new(&file.path),
-            ))
+        #[derive(Deserialize)]
+        struct Blob {
+            text: Option<String>,
+            is_truncated: Option<bool>,
+        }
+
+        let query = serde_json::json!({
+          "query": FETCH_WORKFLOWS_QUERY,
+          "variables": {
+            "owner": owner,
+            "repo": repo,
+            "expression": format!("{ref}:.github/workflows", ref = slug.git_ref()),
+          }
+        });
+
+        let mut resp = self.graphql::<serde_json::Value>(query).await?;
+
+        tracing::debug!("fetch workflows: {resp:?}");
+
+        let entries: Vec<Entry> = {
+            // NOTE: The top level `data` wrapper is already peeled off by our GraphQL helper.
+            let entries = match resp.pointer_mut("/repository/object/entries") {
+                Some(entries) => entries.take(),
+                None => {
+                    return Err(ClientError::FetchWorkflows {
+                        slug: slug.to_string(),
+                        context: "invalid JSON layout for query",
+                    }
+                    .into());
+                }
+            };
+
+            serde_json::from_value(entries).map_err(|err| {
+                tracing::warn!("{err:?}");
+
+                ClientError::FetchWorkflows {
+                    slug: slug.to_string(),
+                    context: "can't deserialize CodeQL entries response",
+                }
+            })?
+        };
+
+        for entry in entries {
+            // Skip directories in the response.
+            if !matches!(entry.mode, 0o100644 | 0o100755) {
+                continue;
+            }
+
+            let Some(kind) = InputKind::from_path(CollectionContext::RepositoryRoot {
+                path: Utf8Path::new(&entry.path),
+            })
             .filter(|kind| options.mode_set.collects(*kind)) else {
                 continue;
             };
 
-            let Some(contents) = self.fetch_single_file(slug, &file.path).await? else {
-                // This can only happen if we have some kind of TOCTOU
-                // discrepancy with the listing call above, e.g. a file
-                // was deleted on a branch immediately after we listed it.
-                return Err(ClientError::FileTOCTOU {
-                    file: file.path,
-                    slug: slug.to_string(),
-                }
-                .into());
+            let Some(contents) = entry.object.and_then(|blob| blob.text) else {
+                continue;
             };
 
-            let key = InputKey::remote(slug, file.path);
+            let key = InputKey::remote(slug, entry.path);
             group.register(kind, contents, key, options.strict)?;
         }
+
+        //         // It'd be nice if the GitHub contents API allowed us to retrieve
+        //         // all file contents with a directory listing, but it doesn't.
+        //         // Instead, we make `N+1` API calls: one to list the workflows
+        //         // directory, and `N` for the constituent workflow files.
+        //         let url = format!(
+        //             "{api_base}/repos/{owner}/{repo}/contents/.github/workflows",
+        //             api_base = self.api_base
+        //         );
+        //         let resp: Vec<File> = self
+        //             .api_client
+        //             .get(&url)
+        //             .query(&[("ref", slug.git_ref())])
+        //             .send()
+        //             .await
+        //             .map_err(ClientError::from)?
+        //             .error_for_status()
+        //             .map_err(|err| match err {
+        //                 // TODO: Disambiguate a 404 from missing repo vs missing workflows dir.
+        //                 e if e.status() == Some(StatusCode::NOT_FOUND) => {
+        //                     CollectionError::RemoteWithoutWorkflows(ClientError::from(e), slug.to_string())
+        //                 }
+        //                 e => ClientError::from(e).into(),
+        //             })?
+        //             .json()
+        //             .await
+        //             .map_err(ClientError::from)?;
+        //
+        //         for file in resp {
+        //             let Some(kind) = InputKind::from_path(CollectionContext::repository_root(
+        //                 Utf8Path::new(&file.path),
+        //             ))
+        //             .filter(|kind| options.mode_set.collects(*kind)) else {
+        //                 continue;
+        //             };
+        //
+        //             let Some(contents) = self.fetch_single_file(slug, &file.path).await? else {
+        //                 // This can only happen if we have some kind of TOCTOU
+        //                 // discrepancy with the listing call above, e.g. a file
+        //                 // was deleted on a branch immediately after we listed it.
+        //                 return Err(ClientError::FileTOCTOU {
+        //                     file: file.path,
+        //                     slug: slug.to_string(),
+        //                 }
+        //                 .into());
+        //             };
+        //
+        //             let key = InputKey::remote(slug, file.path);
+        //             group.register(kind, contents, key, options.strict)?;
+        //         }
 
         Ok(())
     }

@@ -54,7 +54,7 @@ owo-colors.workspace = true
 pre-commit-models.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["json", "query", "rustls"] }
-reqwest-middleware = { workspace = true, features = ["query"] }
+reqwest-middleware = { workspace = true, features = ["json", "query"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
