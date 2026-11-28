@@ -882,27 +882,20 @@ impl Client {
 
         tracing::debug!("fetch workflows: {resp:?}");
 
-        let entries: Vec<Entry> = {
-            // NOTE: The top level `data` wrapper is already peeled off by our GraphQL helper.
-            let entries = match resp.pointer_mut("/repository/object/entries") {
-                Some(entries) => entries.take(),
-                None => {
-                    return Err(ClientError::FetchWorkflows {
-                        slug: slug.to_string(),
-                        context: "invalid JSON layout for query",
-                    }
-                    .into());
-                }
-            };
-
-            serde_json::from_value(entries).map_err(|err| {
+        // NOTE: The top level `data` wrapper is already peeled off by our GraphQL helper.
+        let entries: Vec<Entry> = match resp.pointer_mut("/repository/object/entries") {
+            Some(entries) => serde_json::from_value(entries.take()).map_err(|err| {
                 tracing::warn!("{err:?}");
 
                 ClientError::FetchWorkflows {
                     slug: slug.to_string(),
                     context: "can't deserialize CodeQL entries response",
                 }
-            })?
+            })?,
+            // Nothing here almost certainly means that we don't have a `.github/workflows`
+            // directory. Treat that as an empty list, knowing that it'll fail when
+            // we finish collecting.
+            None => Vec::default(),
         };
 
         for entry in entries {
