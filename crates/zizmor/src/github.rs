@@ -183,10 +183,6 @@ pub(crate) enum ClientError {
         owner: String,
         repo: String,
     },
-    /// We couldn't fetch a single file because it disappeared
-    /// between listing and fetching it.
-    #[error("couldn't fetch file {file} from {slug}: is the branch/tag being modified?")]
-    FileTOCTOU { file: String, slug: String },
     /// An accessed repository is missing or private.
     #[error("can't access {owner}/{repo}: missing or you have no access")]
     RepoMissingOrPrivate { owner: String, repo: String },
@@ -893,9 +889,8 @@ impl Client {
                 }
             })?,
             // Nothing here almost certainly means that we don't have a `.github/workflows`
-            // directory. Treat that as an empty list, knowing that it'll fail when
-            // we finish collecting.
-            None => Vec::default(),
+            // directory. We specialize this error a bit.
+            None => return Err(CollectionError::RemoteWithoutWorkflows(slug.to_string())),
         };
 
         for entry in entries {

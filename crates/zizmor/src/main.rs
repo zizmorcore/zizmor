@@ -549,7 +549,7 @@ async fn main() -> ExitCode {
 
                         Some(report)
                     }
-                    CollectionError::RemoteWithoutWorkflows(_, slug) => {
+                    CollectionError::RemoteWithoutWorkflows(slug) => {
                         let group = Group::with_title(Level::ERROR.primary_title(err.to_string()))
                             .elements([
                                 Level::HELP.message(
