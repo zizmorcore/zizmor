@@ -14,7 +14,7 @@ use std::{
 
 use camino::Utf8Path;
 use flate2::read::GzDecoder;
-use futures::{StreamExt, stream::FuturesOrdered};
+use futures::{StreamExt as _, stream::FuturesOrdered};
 use http_cache_reqwest::{
     Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
     MokaManager,
@@ -980,7 +980,7 @@ impl Client {
 
         while let Some(result) = stream.next().await {
             let (contents, oid) = result?;
-            let (kind, key, strict) = truncated.get(oid).unwrap();
+            let (kind, key, strict) = &truncated[oid];
             group.register(*kind, contents, key.clone(), *strict)?;
         }
 
