@@ -835,7 +835,9 @@ impl InputGroup {
             // Performance: if we're *only* collecting workflows, then we
             // can save ourselves a full repo download and only fetch the
             // repo's workflow files.
-            client.fetch_workflows(&slug, options, &mut group).await?;
+            client
+                .fetch_workflows(&slug, options.strict, &mut group)
+                .await?;
         } else {
             let before = group.len();
             client

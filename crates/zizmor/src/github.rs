@@ -14,7 +14,7 @@ use std::{
 
 use camino::Utf8Path;
 use flate2::read::GzDecoder;
-use futures::{StreamExt as _, stream::FuturesOrdered};
+use futures::{StreamExt as _, stream::FuturesUnordered};
 use http_cache_reqwest::{
     Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
     MokaManager,
@@ -64,6 +64,26 @@ const FETCH_WORKFLOWS_QUERY: &str = r#"
       }
     }
 "#;
+
+#[derive(Deserialize)]
+struct WorkflowEntry {
+    path: String,
+    mode: u32,
+    oid: String,
+    object: Option<EntryObject>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "__typename")]
+enum EntryObject {
+    Blob {
+        text: Option<String>,
+        #[serde(rename = "isTruncated")]
+        is_truncated: bool,
+    },
+    #[serde(other)]
+    Other,
+}
 
 /// Represents different types of GitHub hosts.
 #[derive(Clone, Debug, PartialEq)]
@@ -194,8 +214,12 @@ pub(crate) enum ClientError {
     #[error("can't access {owner}/{repo}: missing or you have no access")]
     RepoMissingOrPrivate { owner: String, repo: String },
     /// The fast path for fetching workflows failed.
-    #[error("couldn't fetch workflows from {slug}: {context}")]
-    FetchWorkflows { slug: String, context: &'static str },
+    #[error("couldn't fetch workflows from {slug}")]
+    FetchWorkflows {
+        slug: String,
+        #[source]
+        source: Box<Self>,
+    },
     /// A GraphQL query failed.
     #[error("couldn't complete graphql query")]
     GraphQL,
@@ -801,11 +825,7 @@ impl Client {
 
     /// Like [`Self::fetch_single_file`], but for fetching a file by its OID.
     #[instrument(skip(self, slug))]
-    async fn fetch_blob<'a>(
-        &self,
-        slug: &InputSlug,
-        blob_oid: &'a str,
-    ) -> Result<(String, &'a str), ClientError> {
+    async fn fetch_blob(&self, slug: &InputSlug, blob_oid: &str) -> Result<String, ClientError> {
         tracing::debug!("fetching {blob_oid} from {slug}");
 
         let url = format!(
@@ -823,7 +843,7 @@ impl Client {
             .await?
             .error_for_status()?;
 
-        Ok((resp.text().await?, blob_oid))
+        Ok(resp.text().await?)
     }
 
     /// Fetch a single file from the given remote repository slug.
@@ -865,123 +885,110 @@ impl Client {
         }
     }
 
-    /// Collect all workflows (and only workflows) defined in the given remote
-    /// repository slug into the given input group.
-    ///
-    /// This is an optimized variant of `fetch_audit_inputs` for the workflow-only
-    /// collection case.
-    #[instrument(skip(self, options, group))]
-    pub(crate) async fn fetch_workflows(
+    /// Fetch the entries under `.github/workflows` and their inline blob contents.
+    async fn fetch_workflow_entries(
         &self,
         slug: &InputSlug,
-        options: &CollectionOptions,
-        group: &mut InputGroup,
-    ) -> Result<(), CollectionError> {
-        let owner = &slug.owner;
-        let repo = &slug.repo;
-
-        tracing::debug!("fetching workflows for {slug}");
-
-        // We query GraphQL for all files under `.github/workflows` at the current
-        // ref at once.
+    ) -> Result<Vec<WorkflowEntry>, CollectionError> {
         #[derive(Deserialize)]
-        struct Entry {
-            // NOTE: Technically this is nullable but that should never happen here.
-            path: String,
-            mode: u32,
-            oid: String,
-            object: Option<Object>,
+        struct Data {
+            repository: Option<Repository>,
         }
 
         #[derive(Deserialize)]
-        #[serde(tag = "__typename")]
-        enum Object {
-            Blob {
-                text: Option<String>,
-                #[serde(rename = "isTruncated")]
-                is_truncated: bool,
-            },
-            #[serde(other)]
-            Other,
+        struct Repository {
+            object: Option<Tree>,
+        }
+
+        #[derive(Deserialize)]
+        struct Tree {
+            entries: Option<Vec<WorkflowEntry>>,
         }
 
         let query = serde_json::json!({
-          "query": FETCH_WORKFLOWS_QUERY,
-          "variables": {
-            "owner": owner,
-            "repo": repo,
-            "expression": format!("{ref}:.github/workflows", ref = slug.git_ref()),
-          }
+            "query": FETCH_WORKFLOWS_QUERY,
+            "variables": {
+                "owner": slug.owner,
+                "repo": slug.repo,
+                "expression": format!("{}:.github/workflows", slug.git_ref()),
+            }
         });
 
-        let mut resp = self.graphql::<serde_json::Value>(query).await?;
+        let data: Data = self
+            .graphql(query)
+            .await
+            .map_err(|err| ClientError::FetchWorkflows {
+                slug: slug.to_string(),
+                source: err.into(),
+            })?;
 
-        // NOTE: The top level `data` wrapper is already peeled off by our GraphQL helper.
-        let entries: Vec<Entry> = match resp.pointer_mut("/repository/object/entries") {
-            Some(entries) => serde_json::from_value(entries.take()).map_err(|err| {
-                tracing::warn!("{err:?}");
+        data.repository
+            .and_then(|repo| repo.object)
+            .and_then(|tree| tree.entries)
+            .ok_or_else(|| CollectionError::RemoteWithoutWorkflows(slug.to_string()))
+    }
 
-                ClientError::FetchWorkflows {
-                    slug: slug.to_string(),
-                    context: "can't deserialize CodeQL entries response",
-                }
-            })?,
-            // Nothing here almost certainly means that we don't have a `.github/workflows`
-            // directory. We specialize this error a bit.
-            None => return Err(CollectionError::RemoteWithoutWorkflows(slug.to_string())),
+    /// Collect workflows from a remote repository without downloading its archive.
+    #[instrument(skip(self, strict, group))]
+    pub(crate) async fn fetch_workflows(
+        &self,
+        slug: &InputSlug,
+        strict: bool,
+        group: &mut InputGroup,
+    ) -> Result<(), CollectionError> {
+        tracing::debug!("fetching workflows for {slug}");
+        let mut register = |path, contents| {
+            group.register(
+                InputKind::Workflow,
+                contents,
+                InputKey::remote(slug, path),
+                strict,
+            )
         };
 
-        let mut truncated = HashMap::new();
-        for entry in entries {
-            // Skip directory entries.
-            if !matches!(entry.mode, 0o100644 | 0o100755) {
-                continue;
-            }
-
-            // Skip non-blob entries.
-            let Some(Object::Blob { text, is_truncated }) = entry.object else {
-                continue;
-            };
-
-            let Some(kind) = InputKind::from_path(CollectionContext::RepositoryRoot {
+        let mut truncated: HashMap<String, Vec<String>> = HashMap::new();
+        for entry in self.fetch_workflow_entries(slug).await? {
+            let context = CollectionContext::RepositoryRoot {
                 path: Utf8Path::new(&entry.path),
-            })
-            .filter(|kind| options.mode_set.collects(*kind)) else {
+            };
+
+            if !matches!(entry.mode, 0o100644 | 0o100755)
+                || InputKind::from_path(context) != Some(InputKind::Workflow)
+            {
+                continue;
+            }
+
+            // GitHub omits the text for binary blobs.
+            let Some(EntryObject::Blob {
+                text: Some(contents),
+                is_truncated,
+            }) = entry.object
+            else {
                 continue;
             };
 
-            // TODO(ww): when does this happen? An empty workflow file?
-            let Some(contents) = text else {
-                continue;
-            };
-
-            let key = InputKey::remote(slug, entry.path);
             if is_truncated {
-                // The CodeQL response has truncated contents for this file,
-                // so we need to separately fetch it.
-                // Observe that we only do this after all of the filter steps
-                // above, so that we don't pointlessly fetch something that
-                // won't be classified as a workflow input anyways.
-                truncated.insert(entry.oid, (kind, key, options.strict));
+                truncated.entry(entry.oid).or_default().push(entry.path);
             } else {
-                group.register(kind, contents, key, options.strict)?;
+                register(entry.path, contents)?;
             }
         }
 
-        tracing::debug!(
-            "{count} inputs were truncated in the CodeQL response for {slug}, fetching explicitly",
-            count = truncated.len(),
-        );
-
-        let mut stream = FuturesOrdered::new();
-        for oid in truncated.keys() {
-            stream.push_back(self.fetch_blob(slug, oid));
+        if truncated.is_empty() {
+            return Ok(());
         }
 
-        while let Some(result) = stream.next().await {
-            let (contents, oid) = result?;
-            let (kind, key, strict) = &truncated[oid];
-            group.register(*kind, contents, key.clone(), *strict)?;
+        tracing::debug!("fetching {} truncated blobs from {slug}", truncated.len());
+        let mut blobs = FuturesUnordered::new();
+        for (oid, paths) in truncated {
+            blobs.push(async move { (paths, self.fetch_blob(slug, &oid).await) });
+        }
+
+        while let Some((paths, contents)) = blobs.next().await {
+            let bodies = std::iter::repeat_n(contents?, paths.len());
+            for (path, body) in paths.into_iter().zip(bodies) {
+                register(path, body)?;
+            }
         }
 
         Ok(())
