@@ -4,11 +4,17 @@
 //! direct Git access, depending on the operation being performed.
 
 use std::{
-    collections::HashSet, fmt::Display, io::Read as _, ops::Deref as _, str::FromStr, sync::Arc,
+    collections::{HashMap, HashSet},
+    fmt::Display,
+    io::Read as _,
+    ops::Deref as _,
+    str::FromStr,
+    sync::Arc,
 };
 
 use camino::Utf8Path;
 use flate2::read::GzDecoder;
+use futures::{StreamExt, stream::FuturesOrdered};
 use http_cache_reqwest::{
     Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
     MokaManager,
@@ -46,6 +52,7 @@ const FETCH_WORKFLOWS_QUERY: &str = r#"
               mode
               oid
               object {
+                __typename
                 ... on Blob {
                   text
                   isTruncated
@@ -792,6 +799,33 @@ impl Client {
             .map_err(Into::into)
     }
 
+    /// Like [`Self::fetch_single_file`], but for fetching a file by its OID.
+    #[instrument(skip(self, slug))]
+    async fn fetch_blob<'a>(
+        &self,
+        slug: &InputSlug,
+        blob_oid: &'a str,
+    ) -> Result<(String, &'a str), ClientError> {
+        tracing::debug!("fetching {blob_oid} from {slug}");
+
+        let url = format!(
+            "{api_base}/repos/{owner}/{repo}/git/blobs/{blob_oid}",
+            api_base = self.api_base,
+            owner = slug.owner,
+            repo = slug.repo,
+        );
+
+        let resp = self
+            .api_client
+            .get(&url)
+            .header(ACCEPT, "application/vnd.github.raw+json")
+            .send()
+            .await?
+            .error_for_status()?;
+
+        Ok((resp.text().await?, blob_oid))
+    }
+
     /// Fetch a single file from the given remote repository slug.
     ///
     /// Returns the file contents as a `String` if the file exists,
@@ -856,13 +890,19 @@ impl Client {
             path: String,
             mode: u32,
             oid: String,
-            object: Option<Blob>,
+            object: Option<Object>,
         }
 
         #[derive(Deserialize)]
-        struct Blob {
-            text: Option<String>,
-            is_truncated: Option<bool>,
+        #[serde(tag = "__typename")]
+        enum Object {
+            Blob {
+                text: Option<String>,
+                #[serde(rename = "isTruncated")]
+                is_truncated: bool,
+            },
+            #[serde(other)]
+            Other,
         }
 
         let query = serde_json::json!({
@@ -875,8 +915,6 @@ impl Client {
         });
 
         let mut resp = self.graphql::<serde_json::Value>(query).await?;
-
-        tracing::debug!("fetch workflows: {resp:?}");
 
         // NOTE: The top level `data` wrapper is already peeled off by our GraphQL helper.
         let entries: Vec<Entry> = match resp.pointer_mut("/repository/object/entries") {
@@ -893,11 +931,17 @@ impl Client {
             None => return Err(CollectionError::RemoteWithoutWorkflows(slug.to_string())),
         };
 
+        let mut truncated = HashMap::new();
         for entry in entries {
-            // Skip directories in the response.
+            // Skip directory entries.
             if !matches!(entry.mode, 0o100644 | 0o100755) {
                 continue;
             }
+
+            // Skip non-blob entries.
+            let Some(Object::Blob { text, is_truncated }) = entry.object else {
+                continue;
+            };
 
             let Some(kind) = InputKind::from_path(CollectionContext::RepositoryRoot {
                 path: Utf8Path::new(&entry.path),
@@ -906,63 +950,39 @@ impl Client {
                 continue;
             };
 
-            let Some(contents) = entry.object.and_then(|blob| blob.text) else {
+            // TODO(ww): when does this happen? An empty workflow file?
+            let Some(contents) = text else {
                 continue;
             };
 
             let key = InputKey::remote(slug, entry.path);
-            group.register(kind, contents, key, options.strict)?;
+            if is_truncated {
+                // The CodeQL response has truncated contents for this file,
+                // so we need to separately fetch it.
+                // Observe that we only do this after all of the filter steps
+                // above, so that we don't pointlessly fetch something that
+                // won't be classified as a workflow input anyways.
+                truncated.insert(entry.oid, (kind, key, options.strict));
+            } else {
+                group.register(kind, contents, key, options.strict)?;
+            }
         }
 
-        //         // It'd be nice if the GitHub contents API allowed us to retrieve
-        //         // all file contents with a directory listing, but it doesn't.
-        //         // Instead, we make `N+1` API calls: one to list the workflows
-        //         // directory, and `N` for the constituent workflow files.
-        //         let url = format!(
-        //             "{api_base}/repos/{owner}/{repo}/contents/.github/workflows",
-        //             api_base = self.api_base
-        //         );
-        //         let resp: Vec<File> = self
-        //             .api_client
-        //             .get(&url)
-        //             .query(&[("ref", slug.git_ref())])
-        //             .send()
-        //             .await
-        //             .map_err(ClientError::from)?
-        //             .error_for_status()
-        //             .map_err(|err| match err {
-        //                 // TODO: Disambiguate a 404 from missing repo vs missing workflows dir.
-        //                 e if e.status() == Some(StatusCode::NOT_FOUND) => {
-        //                     CollectionError::RemoteWithoutWorkflows(ClientError::from(e), slug.to_string())
-        //                 }
-        //                 e => ClientError::from(e).into(),
-        //             })?
-        //             .json()
-        //             .await
-        //             .map_err(ClientError::from)?;
-        //
-        //         for file in resp {
-        //             let Some(kind) = InputKind::from_path(CollectionContext::repository_root(
-        //                 Utf8Path::new(&file.path),
-        //             ))
-        //             .filter(|kind| options.mode_set.collects(*kind)) else {
-        //                 continue;
-        //             };
-        //
-        //             let Some(contents) = self.fetch_single_file(slug, &file.path).await? else {
-        //                 // This can only happen if we have some kind of TOCTOU
-        //                 // discrepancy with the listing call above, e.g. a file
-        //                 // was deleted on a branch immediately after we listed it.
-        //                 return Err(ClientError::FileTOCTOU {
-        //                     file: file.path,
-        //                     slug: slug.to_string(),
-        //                 }
-        //                 .into());
-        //             };
-        //
-        //             let key = InputKey::remote(slug, file.path);
-        //             group.register(kind, contents, key, options.strict)?;
-        //         }
+        tracing::debug!(
+            "{count} inputs were truncated in the CodeQL response for {slug}, fetching explicitly",
+            count = truncated.len(),
+        );
+
+        let mut stream = FuturesOrdered::new();
+        for oid in truncated.keys() {
+            stream.push_back(self.fetch_blob(slug, oid));
+        }
+
+        while let Some(result) = stream.next().await {
+            let (contents, oid) = result?;
+            let (kind, key, strict) = truncated.get(oid).unwrap();
+            group.register(*kind, contents, key.clone(), *strict)?;
+        }
 
         Ok(())
     }
@@ -1183,12 +1203,6 @@ pub(crate) struct Vulnerability {
 pub(crate) struct VulnerablePackage {
     pub(crate) name: String,
     pub(crate) ecosystem: String,
-}
-
-/// Represents a file listing from GitHub's contents API.
-#[derive(Deserialize)]
-pub(crate) struct File {
-    path: String,
 }
 
 #[cfg(test)]
