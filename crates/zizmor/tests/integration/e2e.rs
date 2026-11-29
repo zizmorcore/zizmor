@@ -636,9 +636,7 @@ fn issue_1300() -> Result<()> {
      = help: ensure that @@INPUT@@ exists and you have access to it
 
     Caused by:
-        0: input @@INPUT@@ doesn't contain any workflows
-        1: request error while accessing GitHub API
-        2: HTTP status client error (404 Not Found) for url (https://api.github.com/repos/@@INPUT@@/contents/.github/workflows?ref=HEAD)
+        input @@INPUT@@ doesn't contain any workflows
     "
     );
 
