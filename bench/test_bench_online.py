@@ -29,7 +29,7 @@ def test_zizmor_online_gha_hazmat_da3c3cd(benchmark, tmp_path):
             ],
         ),
         warmup_rounds=2,
-        iterations=10,
+        rounds=10,
         setup=setup,
     )
 
@@ -57,7 +57,7 @@ def test_zizmor_online_cpython_48f88310044c(benchmark, tmp_path):
             ],
         ),
         warmup_rounds=2,
-        iterations=10,
+        rounds=10,
         setup=setup,
     )
 
@@ -87,6 +87,6 @@ def test_zizmor_online_collect_workflows_fast_path(benchmark, tmp_path):
             ],
         ),
         warmup_rounds=2,
-        iterations=10,
+        rounds=10,
         setup=setup,
     )
