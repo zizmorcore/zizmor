@@ -14,8 +14,9 @@ def test_zizmor_online_gha_hazmat_da3c3cd(benchmark, tmp_path):
 
     cache_dir = tmp_path / "cache"
 
-    def setup():
-        shutil.rmtree(cache_dir)
+    def setup(_args):
+        if cache_dir.exists():
+            shutil.rmtree(cache_dir)
 
     benchmark.pedantic(
         zizmor,
@@ -24,7 +25,7 @@ def test_zizmor_online_gha_hazmat_da3c3cd(benchmark, tmp_path):
                 "--format=plain",
                 "--no-exit-codes",
                 "--no-config",
-                f"--cache-dir={tmp_path}",
+                f"--cache-dir={cache_dir}",
                 "woodruffw/gha-hazmat@da3c3cd",
             ],
         ),
@@ -42,8 +43,9 @@ def test_zizmor_online_cpython_48f88310044c(benchmark, tmp_path):
 
     cache_dir = tmp_path / "cache"
 
-    def setup():
-        shutil.rmtree(cache_dir)
+    def setup(_args):
+        if cache_dir.exists():
+            shutil.rmtree(cache_dir)
 
     benchmark.pedantic(
         zizmor,
@@ -52,7 +54,7 @@ def test_zizmor_online_cpython_48f88310044c(benchmark, tmp_path):
                 "--format=plain",
                 "--no-exit-codes",
                 "--no-config",
-                f"--cache-dir={tmp_path}",
+                f"--cache-dir={cache_dir}",
                 "python/cpython@48f88310044c",
             ],
         ),
@@ -71,8 +73,9 @@ def test_zizmor_online_collect_workflows_fast_path(benchmark, tmp_path):
 
     cache_dir = tmp_path / "cache"
 
-    def setup():
-        shutil.rmtree(cache_dir)
+    def setup(_args):
+        if cache_dir.exists():
+            shutil.rmtree(cache_dir)
 
     benchmark.pedantic(
         zizmor,
@@ -82,7 +85,7 @@ def test_zizmor_online_collect_workflows_fast_path(benchmark, tmp_path):
                 "--format=plain",
                 "--no-exit-codes",
                 "--no-config",
-                f"--cache-dir={tmp_path}",
+                f"--cache-dir={cache_dir}",
                 "python/cpython@48f88310044c",
             ],
         ),
