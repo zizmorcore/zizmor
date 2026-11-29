@@ -91,6 +91,10 @@ pub(crate) enum CollectionError {
     #[error("input {0} doesn't contain any workflows")]
     RemoteWithoutWorkflows(String),
 
+    /// GitHub classified a workflow file as binary.
+    #[error("cannot parse workflow {0}: GitHub reported binary content")]
+    BinaryWorkflow(InputKey),
+
     /// A GitHub API error occurred while fetching a remote input.
     #[error("GitHub API error while fetching remote input")]
     Client(#[from] ClientError),

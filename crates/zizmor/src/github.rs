@@ -14,11 +14,12 @@ use std::{
 
 use camino::Utf8Path;
 use flate2::read::GzDecoder;
-use futures::{StreamExt as _, stream::FuturesUnordered};
+use futures::{StreamExt as _, stream};
 use http_cache_reqwest::{
     Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
     MokaManager,
 };
+use itertools::Itertools as _;
 use reqwest::{
     Response, StatusCode,
     header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, InvalidHeaderValue},
@@ -41,6 +42,9 @@ use crate::{
 
 mod lineref;
 mod pktline;
+
+// TODO(ww): Make this configurable?
+const MAX_CONCURRENT_BLOB_FETCHES: usize = 8;
 
 const FETCH_WORKFLOWS_QUERY: &str = r#"
     query FetchWorkflows($owner: String!, $repo: String!, $expression: String!) {
@@ -121,6 +125,13 @@ impl GitHubHost {
         match self {
             Self::Enterprise(_) => format!("https://{host}/api/v3", host = self.to_api_host()),
             Self::Standard(_) => format!("https://{host}", host = self.to_api_host()),
+        }
+    }
+
+    fn to_graphql_url(&self) -> String {
+        match self {
+            Self::Enterprise(host) => format!("https://{host}/api/graphql"),
+            Self::Standard(_) => format!("https://{}/graphql", self.to_api_host()),
         }
     }
 }
@@ -221,8 +232,8 @@ pub(crate) enum ClientError {
         source: Box<Self>,
     },
     /// A GraphQL query failed.
-    #[error("couldn't complete graphql query")]
-    GraphQL,
+    #[error("couldn't complete GraphQL query: {0}")]
+    GraphQL(String),
     /// Any of the errors above, wrapped from concurrent contexts.
     #[error(transparent)]
     Inner(#[from] Arc<Self>),
@@ -422,34 +433,39 @@ impl Client {
     where
         T: DeserializeOwned,
     {
-        let url = format!("{host}/graphql", host = self.api_base);
+        #[derive(Deserialize)]
+        struct GraphQLResponse<T> {
+            data: Option<T>,
+            #[serde(default)]
+            errors: Vec<GraphQLError>,
+        }
 
         #[derive(Deserialize)]
-        #[serde(rename_all = "lowercase")]
-        enum Fallible<T> {
-            Errors(Vec<serde_json::Value>),
-            Data(T),
+        struct GraphQLError {
+            message: String,
         }
 
         let resp = self
             .api_client
-            .post(url)
+            .post(self.host.to_graphql_url())
             .json(&query)
             .send()
             .await?
             .error_for_status()?
-            .json::<Fallible<T>>()
+            .json::<GraphQLResponse<T>>()
             .await?;
 
-        match resp {
-            Fallible::Errors(values) => {
-                // NOTE: logged directly rather than added to the error type because
-                // these can be huge/opaque/not easy to present.
-                tracing::warn!("graphql query produced an error response: {values:?}");
-                Err(ClientError::GraphQL)
-            }
-            Fallible::Data(data) => Ok(data),
+        if !resp.errors.is_empty() {
+            let messages = resp
+                .errors
+                .into_iter()
+                .map(|error| error.message)
+                .join("\n");
+            return Err(ClientError::GraphQL(messages));
         }
+
+        resp.data
+            .ok_or_else(|| ClientError::GraphQL("response contained no data".into()))
     }
 
     async fn list_refs(&self, slug: &Slug<'_>) -> Result<Vec<RemoteHead>, ClientError> {
@@ -950,12 +966,18 @@ impl Client {
                 continue;
             }
 
-            // GitHub omits the text for binary blobs.
-            let Some(EntryObject::Blob {
-                text: Some(contents),
-                is_truncated,
-            }) = entry.object
-            else {
+            let Some(EntryObject::Blob { text, is_truncated }) = entry.object else {
+                continue;
+            };
+
+            let Some(contents) = text else {
+                // We might have a file that looks like a workflow, but that
+                // GitHub reports no text contents for (since it's actually a binary).
+                let err = CollectionError::BinaryWorkflow(InputKey::remote(slug, entry.path));
+                if strict {
+                    return Err(err);
+                }
+                tracing::warn!("{err}");
                 continue;
             };
 
@@ -972,10 +994,9 @@ impl Client {
         }
 
         tracing::debug!("fetching {} truncated blobs from {slug}", truncated.len());
-        let mut blobs = FuturesUnordered::new();
-        for (oid, paths) in truncated {
-            blobs.push(async move { (paths, self.fetch_blob(slug, &oid).await) });
-        }
+        let mut blobs = stream::iter(truncated)
+            .map(|(oid, paths)| async move { (paths, self.fetch_blob(slug, &oid).await) })
+            .buffer_unordered(MAX_CONCURRENT_BLOB_FETCHES);
 
         while let Some((paths, contents)) = blobs.next().await {
             let bodies = std::iter::repeat_n(contents?, paths.len());
@@ -1289,15 +1310,26 @@ mod tests {
 
     #[test]
     fn test_github_host() {
-        for (host, expected) in [
-            ("github.com", "https://api.github.com"),
-            ("something.ghe.com", "https://api.something.ghe.com"),
+        for (host, rest_url, graphql_url) in [
+            (
+                "github.com",
+                "https://api.github.com",
+                "https://api.github.com/graphql",
+            ),
+            (
+                "something.ghe.com",
+                "https://api.something.ghe.com",
+                "https://api.something.ghe.com/graphql",
+            ),
             (
                 "selfhosted.example.com",
                 "https://selfhosted.example.com/api/v3",
+                "https://selfhosted.example.com/api/graphql",
             ),
         ] {
-            assert_eq!(GitHubHost::new(host).unwrap().to_api_url(), expected);
+            let host = GitHubHost::new(host).unwrap();
+            assert_eq!(host.to_api_url(), rest_url);
+            assert_eq!(host.to_graphql_url(), graphql_url);
         }
     }
 
