@@ -937,14 +937,6 @@ impl Client {
         group: &mut InputGroup,
     ) -> Result<(), CollectionError> {
         tracing::debug!("fetching workflows for {slug}");
-        let mut register = |path, contents| {
-            group.register(
-                InputKind::Workflow,
-                contents,
-                InputKey::remote(slug, path),
-                strict,
-            )
-        };
 
         let mut truncated: HashMap<String, Vec<String>> = HashMap::new();
         for entry in self.fetch_workflow_entries(slug).await? {
@@ -970,7 +962,8 @@ impl Client {
             if is_truncated {
                 truncated.entry(entry.oid).or_default().push(entry.path);
             } else {
-                register(entry.path, contents)?;
+                let key = InputKey::remote(slug, entry.path);
+                group.register(InputKind::Workflow, contents, key, strict)?;
             }
         }
 
@@ -987,7 +980,8 @@ impl Client {
         while let Some((paths, contents)) = blobs.next().await {
             let bodies = std::iter::repeat_n(contents?, paths.len());
             for (path, body) in paths.into_iter().zip(bodies) {
-                register(path, body)?;
+                let key = InputKey::remote(slug, path);
+                group.register(InputKind::Workflow, body, key, strict)?;
             }
         }
 
