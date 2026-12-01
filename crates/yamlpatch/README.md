@@ -8,8 +8,8 @@
 [![Discord](https://img.shields.io/badge/Discord-%235865F2.svg?logo=discord&logoColor=white)](https://discord.com/invite/PGU3zGZuGG)
 
 A fix is an ordered list of operations on YAML mapping keys and sequence
-indices. Astral applies the list in one transaction. The caller receives the
-rendered YAML when every operation succeeds.
+indices. `astral-yaml-serde` applies the list in one transaction. The caller
+receives the rendered YAML when every operation succeeds.
 
 ```rust
 use astral_yaml_serde::Value;
