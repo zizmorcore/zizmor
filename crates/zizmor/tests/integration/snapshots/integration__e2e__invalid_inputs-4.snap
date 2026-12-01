@@ -7,5 +7,5 @@ fatal: no audit was performed
 failed to load file://@@INPUT@@ as workflow
 
 Caused by:
-    0: invalid YAML syntax: $: expected a mapping at bytes 0..3
-    1: $: expected a mapping at bytes 0..3
+    0: invalid YAML syntax: $: expected a mapping at bytes 0..3 (line 1, column 1)
+    1: $: expected a mapping at bytes 0..3 (line 1, column 1)

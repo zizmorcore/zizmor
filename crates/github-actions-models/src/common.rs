@@ -1134,7 +1134,7 @@ mod tests {
                 "octo-org/this-repo/.github/workflows/workflow-1.yml"
             )
             .unwrap_err(),
-            @"$: malformed `uses` ref: missing `@<ref>` in octo-org/this-repo/.github/workflows/workflow-1.yml at bytes 0..51"
+            @"$: malformed `uses` ref: missing `@<ref>` in octo-org/this-repo/.github/workflows/workflow-1.yml at bytes 0..51 (line 1, column 1)"
         );
 
         // Invalid: local reusable workflow with ref
@@ -1143,13 +1143,13 @@ mod tests {
                 "./.github/workflows/workflow-1.yml@172239021f7ba04fe7327647b213799853a9eb89"
             )
             .unwrap_err(),
-            @"$: local reusable workflow reference can't specify `@<ref>` at bytes 0..75"
+            @"$: local reusable workflow reference can't specify `@<ref>` at bytes 0..75 (line 1, column 1)"
         );
 
         // Invalid: no ref at all
         insta::assert_snapshot!(
             astral_yaml_serde::from_str::<Dummy>(".github/workflows/workflow-1.yml").unwrap_err(),
-            @"$: malformed `uses` ref: missing `@<ref>` in .github/workflows/workflow-1.yml at bytes 0..32"
+            @"$: malformed `uses` ref: missing `@<ref>` in .github/workflows/workflow-1.yml at bytes 0..32 (line 1, column 1)"
         );
 
         // Invalid: missing user/repo
@@ -1158,7 +1158,7 @@ mod tests {
                 "workflow-1.yml@172239021f7ba04fe7327647b213799853a9eb89"
             )
             .unwrap_err(),
-            @"$: malformed `uses` ref: owner/repo slug is too short: workflow-1.yml@172239021f7ba04fe7327647b213799853a9eb89 at bytes 0..55"
+            @"$: malformed `uses` ref: owner/repo slug is too short: workflow-1.yml@172239021f7ba04fe7327647b213799853a9eb89 at bytes 0..55 (line 1, column 1)"
         );
     }
 
