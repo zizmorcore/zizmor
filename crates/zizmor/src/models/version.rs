@@ -389,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn github_advisory_range_contains_numeric_version() {
+    fn parse_ghsa_range_contains_numeric_version() {
         let cases = [
             ("= 1", "v1.0.0", true),
             ("= 1", "v1.0.1", false),
@@ -414,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn github_advisory_range_rejects_unsupported_syntax() {
+    fn parse_ghsa_range_rejects_unsupported_syntax() {
         for range in [
             "",
             "2.x",
