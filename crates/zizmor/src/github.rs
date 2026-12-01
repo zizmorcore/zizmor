@@ -4,22 +4,29 @@
 //! direct Git access, depending on the operation being performed.
 
 use std::{
-    collections::HashSet, fmt::Display, io::Read as _, ops::Deref as _, str::FromStr, sync::Arc,
+    collections::{HashMap, HashSet},
+    fmt::Display,
+    io::Read as _,
+    ops::Deref as _,
+    str::FromStr,
+    sync::Arc,
 };
 
 use camino::Utf8Path;
 use flate2::read::GzDecoder;
+use futures::{StreamExt as _, stream};
 use http_cache_reqwest::{
-    CACacheManager, Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions,
-    MokaCache, MokaManager,
+    Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
+    MokaManager,
 };
+use itertools::Itertools as _;
 use reqwest::{
     Response, StatusCode,
     header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, InvalidHeaderValue},
     retry,
 };
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use tar::Archive;
 use thiserror::Error;
 use tracing::instrument;
@@ -35,6 +42,52 @@ use crate::{
 
 mod lineref;
 mod pktline;
+
+// TODO(ww): Make this configurable?
+const MAX_CONCURRENT_BLOB_FETCHES: usize = 8;
+
+const FETCH_WORKFLOWS_QUERY: &str = r#"
+    query FetchWorkflows($owner: String!, $repo: String!, $expression: String!) {
+      repository(owner: $owner, name: $repo) {
+        object(expression: $expression) {
+          ... on Tree {
+            entries {
+              path
+              mode
+              oid
+              object {
+                __typename
+                ... on Blob {
+                  text
+                  isTruncated
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+"#;
+
+#[derive(Deserialize)]
+struct WorkflowEntry {
+    path: String,
+    mode: u32,
+    oid: String,
+    object: Option<EntryObject>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "__typename")]
+enum EntryObject {
+    Blob {
+        text: Option<String>,
+        #[serde(rename = "isTruncated")]
+        is_truncated: bool,
+    },
+    #[serde(other)]
+    Other,
+}
 
 /// Represents different types of GitHub hosts.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +125,13 @@ impl GitHubHost {
         match self {
             Self::Enterprise(_) => format!("https://{host}/api/v3", host = self.to_api_host()),
             Self::Standard(_) => format!("https://{host}", host = self.to_api_host()),
+        }
+    }
+
+    fn to_graphql_url(&self) -> String {
+        match self {
+            Self::Enterprise(host) => format!("https://{host}/api/graphql"),
+            Self::Standard(_) => format!("https://{}/graphql", self.to_api_host()),
         }
     }
 }
@@ -161,22 +221,22 @@ pub(crate) enum ClientError {
         owner: String,
         repo: String,
     },
-    /// We couldn't fetch a single file because it disappeared
-    /// between listing and fetching it.
-    #[error("couldn't fetch file {file} from {slug}: is the branch/tag being modified?")]
-    FileTOCTOU { file: String, slug: String },
     /// An accessed repository is missing or private.
     #[error("can't access {owner}/{repo}: missing or you have no access")]
     RepoMissingOrPrivate { owner: String, repo: String },
+    /// The fast path for fetching workflows failed.
+    #[error("couldn't fetch workflows from {slug}")]
+    FetchWorkflows {
+        slug: String,
+        #[source]
+        source: Box<Self>,
+    },
+    /// A GraphQL query failed.
+    #[error("couldn't complete GraphQL query: {0}")]
+    GraphQL(String),
     /// Any of the errors above, wrapped from concurrent contexts.
     #[error(transparent)]
     Inner(#[from] Arc<Self>),
-}
-
-#[derive(Clone, Copy, Debug)]
-enum CacheType {
-    File,
-    Memory,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -199,19 +259,16 @@ impl reqwest_middleware::Middleware for CacheLoggingMiddleware {
 
         let res = next.run(req, extensions).await?;
 
-        let cache_type = extensions
-            .get::<CacheType>()
-            .expect("internal error: expected CacheType");
         let cache_result = extensions
             .get::<CacheResult>()
             .expect("internal error: expected CacheResult");
-        tracing::debug!("{:?} cache was {:?}", cache_type, cache_result);
+        tracing::debug!("cache was {:?}", cache_result);
 
         Ok(res)
     }
 }
 
-struct ChainedCache<T: CacheManager>(Cache<T>, CacheType);
+struct ChainedCache<T: CacheManager>(Cache<T>);
 
 #[async_trait::async_trait]
 impl<T: CacheManager> reqwest_middleware::Middleware for ChainedCache<T> {
@@ -221,8 +278,6 @@ impl<T: CacheManager> reqwest_middleware::Middleware for ChainedCache<T> {
         extensions: &mut http::Extensions,
         next: reqwest_middleware::Next<'_>,
     ) -> reqwest_middleware::Result<Response> {
-        extensions.insert(self.1);
-
         let res = self.0.handle(req, extensions, next).await;
 
         if let Ok(ref resp) = res
@@ -288,11 +343,7 @@ pub(crate) struct Client {
 }
 
 impl Client {
-    pub(crate) fn new(
-        host: &GitHubHost,
-        token: &GitHubToken,
-        cache_dir: &Utf8Path,
-    ) -> Result<Self, ClientError> {
+    pub(crate) fn new(host: &GitHubHost, token: &GitHubToken) -> Result<Self, ClientError> {
         // Base HTTP client for non-API requests, e.g. direct Git access.
         // This client currently has no middleware.
         let base_client = reqwest::Client::builder()
@@ -308,7 +359,6 @@ impl Client {
         api_client_headers.insert(ACCEPT, "application/vnd.github+json".parse()?);
 
         let api_client = Self::default_middleware(
-            cache_dir,
             reqwest::Client::builder()
                 .user_agent(ZIZMOR_AGENT)
                 .default_headers(api_client_headers)
@@ -354,7 +404,7 @@ impl Client {
         })
     }
 
-    fn default_middleware(cache_dir: &Utf8Path, client: reqwest::Client) -> ClientWithMiddleware {
+    fn default_middleware(client: reqwest::Client) -> ClientWithMiddleware {
         let http_cache_options = HttpCacheOptions {
             cache_options: Some(CacheOptions {
                 // GitHub API requests made with an API token seem to
@@ -369,26 +419,53 @@ impl Client {
 
         ClientBuilder::new(client)
             .with(CacheLoggingMiddleware)
-            .with(ChainedCache(
-                Cache(HttpCache {
-                    mode: CacheMode::Default,
-                    manager: CACacheManager {
-                        path: cache_dir.into(),
-                        remove_opts: Default::default(),
-                    },
-                    options: http_cache_options.clone(),
-                }),
-                CacheType::File,
-            ))
-            .with(ChainedCache(
-                Cache(HttpCache {
-                    mode: CacheMode::ForceCache,
-                    manager: MokaManager::new(MokaCache::new(1000)),
-                    options: http_cache_options,
-                }),
-                CacheType::Memory,
-            ))
+            .with(ChainedCache(Cache(HttpCache {
+                mode: CacheMode::ForceCache,
+                manager: MokaManager::new(MokaCache::new(1000)),
+                options: http_cache_options,
+            })))
             .build()
+    }
+
+    /// Issue a GraphQL query to GitHub's GraphQL API, deserializing into the
+    /// given type.
+    async fn graphql<T>(&self, query: serde_json::Value) -> Result<T, ClientError>
+    where
+        T: DeserializeOwned,
+    {
+        #[derive(Deserialize)]
+        struct GraphQLResponse<T> {
+            data: Option<T>,
+            #[serde(default)]
+            errors: Vec<GraphQLError>,
+        }
+
+        #[derive(Deserialize)]
+        struct GraphQLError {
+            message: String,
+        }
+
+        let resp = self
+            .api_client
+            .post(self.host.to_graphql_url())
+            .json(&query)
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<GraphQLResponse<T>>()
+            .await?;
+
+        if !resp.errors.is_empty() {
+            let messages = resp
+                .errors
+                .into_iter()
+                .map(|error| error.message)
+                .join("\n");
+            return Err(ClientError::GraphQL(messages));
+        }
+
+        resp.data
+            .ok_or_else(|| ClientError::GraphQL("response contained no data".into()))
     }
 
     async fn list_refs(&self, slug: &Slug<'_>) -> Result<Vec<RemoteHead>, ClientError> {
@@ -762,6 +839,29 @@ impl Client {
             .map_err(Into::into)
     }
 
+    /// Like [`Self::fetch_single_file`], but for fetching a file by its OID.
+    #[instrument(skip(self, slug))]
+    async fn fetch_blob(&self, slug: &InputSlug, blob_oid: &str) -> Result<String, ClientError> {
+        tracing::debug!("fetching {blob_oid} from {slug}");
+
+        let url = format!(
+            "{api_base}/repos/{owner}/{repo}/git/blobs/{blob_oid}",
+            api_base = self.api_base,
+            owner = slug.owner,
+            repo = slug.repo,
+        );
+
+        let resp = self
+            .api_client
+            .get(&url)
+            .header(ACCEPT, "application/vnd.github.raw+json")
+            .send()
+            .await?
+            .error_for_status()?;
+
+        Ok(resp.text().await?)
+    }
+
     /// Fetch a single file from the given remote repository slug.
     ///
     /// Returns the file contents as a `String` if the file exists,
@@ -801,71 +901,109 @@ impl Client {
         }
     }
 
-    /// Collect all workflows (and only workflows) defined in the given remote
-    /// repository slug into the given input group.
-    ///
-    /// This is an optimized variant of `fetch_audit_inputs` for the workflow-only
-    /// collection case.
-    #[instrument(skip(self, options, group))]
+    /// Fetch the entries under `.github/workflows` and their inline blob contents.
+    async fn fetch_workflow_entries(
+        &self,
+        slug: &InputSlug,
+    ) -> Result<Vec<WorkflowEntry>, CollectionError> {
+        #[derive(Deserialize)]
+        struct Data {
+            repository: Option<Repository>,
+        }
+
+        #[derive(Deserialize)]
+        struct Repository {
+            object: Option<Tree>,
+        }
+
+        #[derive(Deserialize)]
+        struct Tree {
+            entries: Option<Vec<WorkflowEntry>>,
+        }
+
+        let query = serde_json::json!({
+            "query": FETCH_WORKFLOWS_QUERY,
+            "variables": {
+                "owner": slug.owner,
+                "repo": slug.repo,
+                "expression": format!("{}:.github/workflows", slug.git_ref()),
+            }
+        });
+
+        let data: Data = self
+            .graphql(query)
+            .await
+            .map_err(|err| ClientError::FetchWorkflows {
+                slug: slug.to_string(),
+                source: err.into(),
+            })?;
+
+        data.repository
+            .and_then(|repo| repo.object)
+            .and_then(|tree| tree.entries)
+            .ok_or_else(|| CollectionError::RemoteWithoutWorkflows(slug.to_string()))
+    }
+
+    /// Collect workflows from a remote repository without downloading its archive.
+    #[instrument(skip(self, strict, group))]
     pub(crate) async fn fetch_workflows(
         &self,
         slug: &InputSlug,
-        options: &CollectionOptions,
+        strict: bool,
         group: &mut InputGroup,
     ) -> Result<(), CollectionError> {
-        let owner = &slug.owner;
-        let repo = &slug.repo;
-
         tracing::debug!("fetching workflows for {slug}");
 
-        // It'd be nice if the GitHub contents API allowed us to retrieve
-        // all file contents with a directory listing, but it doesn't.
-        // Instead, we make `N+1` API calls: one to list the workflows
-        // directory, and `N` for the constituent workflow files.
-        let url = format!(
-            "{api_base}/repos/{owner}/{repo}/contents/.github/workflows",
-            api_base = self.api_base
-        );
-        let resp: Vec<File> = self
-            .api_client
-            .get(&url)
-            .query(&[("ref", slug.git_ref())])
-            .send()
-            .await
-            .map_err(ClientError::from)?
-            .error_for_status()
-            .map_err(|err| match err {
-                // TODO: Disambiguate a 404 from missing repo vs missing workflows dir.
-                e if e.status() == Some(StatusCode::NOT_FOUND) => {
-                    CollectionError::RemoteWithoutWorkflows(ClientError::from(e), slug.to_string())
-                }
-                e => ClientError::from(e).into(),
-            })?
-            .json()
-            .await
-            .map_err(ClientError::from)?;
+        let mut truncated: HashMap<String, Vec<String>> = HashMap::new();
+        for entry in self.fetch_workflow_entries(slug).await? {
+            let context = CollectionContext::RepositoryRoot {
+                path: Utf8Path::new(&entry.path),
+            };
 
-        for file in resp {
-            let Some(kind) = InputKind::from_path(CollectionContext::repository_root(
-                Utf8Path::new(&file.path),
-            ))
-            .filter(|kind| options.mode_set.collects(*kind)) else {
+            if !matches!(entry.mode, 0o100644 | 0o100755)
+                || InputKind::from_path(context) != Some(InputKind::Workflow)
+            {
+                continue;
+            }
+
+            let Some(EntryObject::Blob { text, is_truncated }) = entry.object else {
                 continue;
             };
 
-            let Some(contents) = self.fetch_single_file(slug, &file.path).await? else {
-                // This can only happen if we have some kind of TOCTOU
-                // discrepancy with the listing call above, e.g. a file
-                // was deleted on a branch immediately after we listed it.
-                return Err(ClientError::FileTOCTOU {
-                    file: file.path,
-                    slug: slug.to_string(),
+            let Some(contents) = text else {
+                // We might have a file that looks like a workflow, but that
+                // GitHub reports no text contents for (since it's actually a binary).
+                let err = CollectionError::BinaryWorkflow(InputKey::remote(slug, entry.path));
+                if strict {
+                    return Err(err);
                 }
-                .into());
+                tracing::warn!("{err}");
+                continue;
             };
 
-            let key = InputKey::remote(slug, file.path);
-            group.register(kind, contents, key, options.strict)?;
+            if is_truncated {
+                truncated.entry(entry.oid).or_default().push(entry.path);
+            } else {
+                let key = InputKey::remote(slug, entry.path);
+                group.register(InputKind::Workflow, contents, key, strict)?;
+            }
+        }
+
+        if truncated.is_empty() {
+            return Ok(());
+        }
+
+        tracing::debug!("fetching {} truncated blobs from {slug}", truncated.len());
+        let mut blobs = stream::iter(truncated)
+            .map(|(oid, paths)| async move { (paths, self.fetch_blob(slug, &oid).await) })
+            .buffer_unordered(MAX_CONCURRENT_BLOB_FETCHES);
+
+        while let Some((paths, contents)) = blobs.next().await {
+            let bodies = std::iter::repeat_n(contents?, paths.len());
+            for (path, body) in paths.into_iter().zip(bodies) {
+                let key = InputKey::remote(slug, path);
+                group.register(InputKind::Workflow, body, key, strict)?;
+            }
         }
 
         Ok(())
@@ -1089,12 +1227,6 @@ pub(crate) struct VulnerablePackage {
     pub(crate) ecosystem: String,
 }
 
-/// Represents a file listing from GitHub's contents API.
-#[derive(Deserialize)]
-pub(crate) struct File {
-    path: String,
-}
-
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -1178,15 +1310,26 @@ mod tests {
 
     #[test]
     fn test_github_host() {
-        for (host, expected) in [
-            ("github.com", "https://api.github.com"),
-            ("something.ghe.com", "https://api.something.ghe.com"),
+        for (host, rest_url, graphql_url) in [
+            (
+                "github.com",
+                "https://api.github.com",
+                "https://api.github.com/graphql",
+            ),
+            (
+                "something.ghe.com",
+                "https://api.something.ghe.com",
+                "https://api.something.ghe.com/graphql",
+            ),
             (
                 "selfhosted.example.com",
                 "https://selfhosted.example.com/api/v3",
+                "https://selfhosted.example.com/api/graphql",
             ),
         ] {
-            assert_eq!(GitHubHost::new(host).unwrap().to_api_url(), expected);
+            let host = GitHubHost::new(host).unwrap();
+            assert_eq!(host.to_api_url(), rest_url);
+            assert_eq!(host.to_graphql_url(), graphql_url);
         }
     }
 
@@ -1227,7 +1370,6 @@ mod tests {
         let client = Client::new(
             &GitHubHost::default(),
             &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
-            "/tmp".into(),
         )
         .unwrap();
 
