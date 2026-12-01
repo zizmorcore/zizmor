@@ -31,8 +31,6 @@ struct TestcaseQuery {
 
 #[derive(Deserialize)]
 struct Testcase {
-    #[serde(rename = "testcase")]
-    _testcase: astral_yaml_serde::Value,
     queries: Vec<TestcaseQuery>,
 }
 
@@ -53,15 +51,14 @@ impl<'a> From<&'a TestcaseQuery> for Route<'a> {
 
 fn run_testcase(path: &Path) {
     let raw_testcase = std::fs::read_to_string(path).unwrap();
-    let testcase = astral_yaml_serde::from_str::<Testcase>(&raw_testcase).unwrap();
-
     let document = Document::new(raw_testcase).unwrap();
+    let testcase = astral_yaml_serde::from_stream::<Testcase>(document.stream()).unwrap();
     for q in &testcase.queries {
         let route = q.into();
         let range = match q.mode.as_deref() {
             Some("exact") => document.value_range(&route).unwrap(),
             Some("key-only") => Some(document.key_range(&route).unwrap()),
-            Some("pretty") | None => Some(document.entry_range(&route).unwrap()),
+            None => Some(document.entry_range(&route).unwrap()),
             Some(other) => panic!("unknown query mode: {other}"),
         };
         assert_eq!(
