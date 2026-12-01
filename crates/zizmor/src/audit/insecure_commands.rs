@@ -36,7 +36,7 @@ impl InsecureCommands {
                 route: location
                     .route
                     .with_keys(["env".into(), "ACTIONS_ALLOW_UNSECURE_COMMANDS".into()]),
-                operation: Op::RemoveAndPruneEmptyMapping,
+                operation: Op::Remove,
             }]),
         }
     }
