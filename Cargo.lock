@@ -4037,7 +4037,6 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-iter",
  "tree-sitter-yaml",
- "yaml_serde",
 ]
 
 [[package]]
