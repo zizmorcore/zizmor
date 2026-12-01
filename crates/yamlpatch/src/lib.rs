@@ -56,10 +56,8 @@ pub enum Op<'doc> {
         value: Value,
     },
     /// Remove a mapping entry or a sequence item at its use site.
+    /// If removing an entry empties a mapping stored under a key, remove that key too.
     Remove,
-    /// Remove a mapping entry and its parent if the parent is an empty mapping
-    /// and is itself the value of a mapping entry.
-    RemoveAndPruneEmptyMapping,
 }
 
 /// Apply the edits in a single transaction and return Astral's rendered YAML.
@@ -78,7 +76,7 @@ impl Patch<'_> {
     fn apply(&self, mut root: Cursor<'_, '_>, document: &Document) -> Result<(), Error> {
         let path = self.route.components();
         match &self.operation {
-            Op::Remove | Op::RemoveAndPruneEmptyMapping => {
+            Op::Remove => {
                 let (last, parent_path) = path.split_last().ok_or_else(|| {
                     Error::InvalidOperation("cannot remove the document root".into())
                 })?;
@@ -90,8 +88,7 @@ impl Patch<'_> {
                         if !mapping.remove(name)? {
                             return Err(Error::InvalidOperation(format!("no such key: {name}")));
                         }
-                        if matches!(self.operation, Op::RemoveAndPruneEmptyMapping)
-                            && mapping.is_empty()
+                        if mapping.is_empty()
                             && let Some((Component::Key(parent_key), grandparent)) =
                                 parent_path.split_last()
                         {
