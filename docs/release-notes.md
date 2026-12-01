@@ -22,6 +22,12 @@ of `zizmor`.
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
 
+### Bug Fixes 🐛
+
+- Fixed a bug where the [dangerous-checkout] audit accidentally
+  loaded config under the `unsafe-checkout` name instead of its
+  own name (#2596)
+
 ## 1.33.1
 
 ### Bug Fixes 🐛
