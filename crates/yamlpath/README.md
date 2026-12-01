@@ -7,28 +7,37 @@
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/woodruffw?style=flat&logo=githubsponsors&labelColor=white&color=white)](https://github.com/sponsors/woodruffw)
 [![Discord](https://img.shields.io/badge/Discord-%235865F2.svg?logo=discord&logoColor=white)](https://discord.com/invite/PGU3zGZuGG)
 
-A `Route` selects a YAML mapping key or sequence item. A `Document` resolves
-the route against the original `astral-yaml` parse stream. The same stream
-provides byte ranges, comments, and input for `astral_yaml_serde::from_stream`.
+Format-preserving YAML feature extraction.
 
-```rust
-use yamlpath::{Document, route};
+`yamlpath` uses [`astral-yaml`] under the hood.
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let doc = Document::new("steps:\n  - run: 'make' # build\n")?;
-    let run = route!("steps", 0, "run");
-    assert_eq!(&doc.source()[doc.key_range(&run)?], "run");
-    assert_eq!(&doc.source()[doc.value_range(&run)?.unwrap()], "'make'");
-    let entry = doc.entry_range(&run)?;
-    assert_eq!(&doc.source()[entry.clone()], "run: 'make'");
-    assert_eq!(doc.comments(entry)[0].text, " build");
-    Ok(())
-}
-```
+[`astral-yaml`]: https://github.com/astral-sh/astral-yaml
 
-Entry ranges point to the use site of an alias. Value ranges follow the alias
-to its definition. Scalar value ranges exclude tags and anchors. An omitted mapping
-value, such as `env:`, has a key and entry range and no value range.
+> [!IMPORTANT]
+>
+> This is not a substitute for full-fledged query languages or tools
+> like JSONPath or `jq`.
+
+## Why?
+
+YAML is an extremely popular configuration format, with an interior
+data model that closely resembles JSON.
+
+It's common to need to analyze YAML files, e.g. for a security tool that
+needs to interpret the contents of a configuration file.
+
+The normal way to do this is to parse the YAML into a document and interpret
+that document. However, that parsing operation is *destructive*: in producing
+a document model, it *erases* the comments and exact formatting of the YAML
+input.
+
+This can make it difficult to present intelligible actions to uses,
+since users think in terms of changes needed on lines and columns and not
+changes needed to a specific sub-object within a document's hierarchy.
+
+`yamlpath` bridges the gap between these two views: it allows a program
+to operate on the (optimal) document view, and then *translate* back to
+a human's understanding of the YAML input.
 
 ## License
 
