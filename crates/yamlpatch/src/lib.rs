@@ -1,4 +1,4 @@
-//! Deferred YAML fixes using Astral's transactional editor.
+//! Deferred YAML fixes using the transactional editor in `astral-yaml-serde`.
 
 use std::borrow::Cow;
 
@@ -60,7 +60,7 @@ pub enum Op<'doc> {
     Remove,
 }
 
-/// Apply the edits in a single transaction and return Astral's rendered YAML.
+/// Apply the edits in a single transaction and return the rendered YAML.
 pub fn apply_yaml_patches(document: &Document, patches: &[Patch<'_>]) -> Result<String, Error> {
     let mut editor = EditableYaml::parse(document.source())?;
     editor.try_edit(|mut root| {
