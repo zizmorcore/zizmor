@@ -200,8 +200,8 @@ The scripts in `bench/` compare two release binaries with
 Add the `run-benchmarks` label to a PR to build and benchmark its base and head
 commits. New commits trigger another run while the label is present. The workflow
 publishes a results table in the job summary and uploads the raw JSON as an
-artifact. For PRs from branches in the same repository, it also creates or
-updates a PR comment.
+artifact. For PRs from branches in the same repository, each successful run also
+posts the table as a PR comment.
 
 To run the suite locally, build each revision with
 `cargo build --release --locked -p zizmor` in its own checkout and provide

@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 
@@ -38,11 +39,29 @@ def report_row(path: Path) -> str:
     )
 
 
+def github_header() -> str:
+    event = Path(os.environ["GITHUB_EVENT_PATH"])
+    with event.open(encoding="utf-8") as source:
+        pr = json.load(source)["pull_request"]
+
+    server = os.environ["GITHUB_SERVER_URL"]
+    repo = os.environ["GITHUB_REPOSITORY"]
+    run = os.environ["GITHUB_RUN_ID"]
+    return (
+        "### Benchmark results\n\n"
+        f"Base {pr['base']['sha']} · Head {pr['head']['sha']} · "
+        f"[Workflow run]({server}/{repo}/actions/runs/{run})\n"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Render Hyperfine benchmark results as a Markdown table."
     )
     parser.add_argument("results", type=Path, nargs="+", metavar="RESULT.json")
+    parser.add_argument(
+        "--github", action="store_true", help="Include PR revisions and the workflow run link."
+    )
     args = parser.parse_args()
 
     rows = []
@@ -52,6 +71,8 @@ def main() -> None:
         except (OSError, ValueError, KeyError, TypeError) as error:
             parser.exit(1, f"{path}: {error}\n")
 
+    if args.github:
+        print(github_header())
     print("| Benchmark | Base (ms) | Head (ms) | Change |")
     print("| --- | ---: | ---: | ---: |")
     print("\n".join(rows))

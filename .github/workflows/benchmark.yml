@@ -70,22 +70,10 @@ jobs:
       - name: Write benchmark report
         id: report
         working-directory: head
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          {
-            printf '### Benchmark results\n\n'
-            printf 'Base %s · Head %s · [Workflow run](%s/%s/actions/runs/%s)\n\n' \
-              "$BASE_SHA" "$HEAD_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-            uv run --script --locked support/bench-report.py target/bench/*.json
-          } > benchmark-report.md
-          cat benchmark-report.md >> "$GITHUB_STEP_SUMMARY"
-          {
-            printf 'markdown<<BENCHMARK_REPORT\n'
-            cat benchmark-report.md
-            printf 'BENCHMARK_REPORT\n'
-          } >> "$GITHUB_OUTPUT"
+          report=$(uv run --script --locked support/bench-report.py --github target/bench/*.json)
+          printf '%s\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+          printf 'markdown<<BENCHMARK_REPORT\n%s\nBENCHMARK_REPORT\n' "$report" >> "$GITHUB_OUTPUT"
 
       - name: Upload benchmark JSON
         uses: actions/upload-artifact@v7.0.2
@@ -102,23 +90,9 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - name: Create or update benchmark comment
-        shell: bash
+      - name: Post benchmark comment
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPORT: ${{ needs.benchmarks.outputs.report }}
-        run: |
-          : "${REPORT:?Benchmark report is missing}"
-          marker='<!-- zizmor-benchmark-results -->'
-          body=$(printf '%s\n<details>\n<summary>Automated notes</summary>\n\n%s\n\n</details>\n' \
-            "$marker" "$REPORT")
-          comment_id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" |
-            jq -r --arg marker "$marker" '
-              first(.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker))) | .id) // empty
-            ')
-          if [[ -n "$comment_id" ]]; then
-            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" --raw-field "body=$body"
-          else
-            gh api --silent --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --raw-field "body=$body"
-          fi
+        run: gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$REPORT"
