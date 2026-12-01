@@ -156,17 +156,17 @@ impl Document {
 
     /// YAML comments on the lines occupied by a finding, in source order.
     pub fn comments(&self, range: Range<usize>) -> &[Comment<'_>] {
-        let source = self.source();
-        let start = source[..range.start]
-            .rfind(['\r', '\n'])
-            .map_or(0, |i| i + 1);
-        let end = if range.end > range.start && source[..range.end].ends_with(['\r', '\n']) {
+        let first = self.lines.line_col((range.start as u32).into());
+        let last = self.lines.line_col((range.end as u32).into());
+        let start = range.start - first.col as usize;
+        let end = if last.col == 0 && !range.is_empty() {
             range.end
         } else {
-            range.end
-                + source[range.end..]
-                    .find(['\r', '\n'])
-                    .unwrap_or(source.len() - range.end)
+            self.lines
+                .line(last.line)
+                .expect("line containing the range end")
+                .end()
+                .into()
         };
         let comments = self.stream().comments();
         &comments[comments.partition_point(|c| c.span.start() < start)
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn original_byte_offsets() {
-        let source = "é: &v 'a\u{80}b' # first\r\ncopy: *v # second\rnext: é\n";
+        let source = "é: &v 'a\u{80}b' # first\r\ncopy: *v # second\rnext: é # third\n";
         let doc = Document::new(source).unwrap();
         for key in ["é", "copy"] {
             let range = doc.value_range(&route!(key)).unwrap().unwrap();
@@ -206,7 +206,7 @@ mod tests {
         }
         let entry = doc.entry_range(&route!("copy")).unwrap();
         assert_eq!(&source[entry.clone()], "copy: *v");
-        let [comment] = doc.comments(entry) else {
+        let [comment] = doc.comments(entry.clone()) else {
             panic!("one inline comment")
         };
         assert_eq!(comment.span.slice(source), Some("# second"));
@@ -214,6 +214,8 @@ mod tests {
         assert!(!doc.offset_inside_comment(comment.span.end()));
         let key = doc.key_range(&route!("next")).unwrap();
         assert_eq!(doc.line_index().line_col((key.start as u32).into()).line, 2);
+        assert_eq!(doc.comments(entry.start..key.start), &[*comment]);
+        assert_eq!(doc.comments(key.start..key.start)[0].text, " third");
     }
 
     #[test]
