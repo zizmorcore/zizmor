@@ -42,9 +42,30 @@ jobs:
         with:
           enable-cache: false
 
+      - name: Select Rust toolchains
+        run: |
+          (cd base && rustc --version)
+          (cd head && rustc --version)
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: |
+            base -> target
+            head -> target
+
+      - name: Cache base binary
+        id: base-binary
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/zizmor-base
+          key: benchmark-base-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.event.pull_request.base.sha }}
+
       - name: Build base
+        if: steps.base-binary.outputs.cache-hit != 'true'
         working-directory: base
-        run: cargo build --release --locked -p zizmor
+        run: |
+          cargo build --release --locked -p zizmor
+          cp target/release/zizmor "$RUNNER_TEMP/zizmor-base"
 
       - name: Build head
         working-directory: head
@@ -54,7 +75,7 @@ jobs:
         working-directory: head
         env:
           GH_TOKEN: ${{ github.token }}
-          ZIZMOR_BASE: ${{ github.workspace }}/base/target/release/zizmor
+          ZIZMOR_BASE: ${{ runner.temp }}/zizmor-base
           ZIZMOR_HEAD: ${{ github.workspace }}/head/target/release/zizmor
         run: make bench
 
