@@ -174,7 +174,7 @@ fn remove_preserves_a_mapping_with_an_entry_added_by_an_earlier_patch() -> Resul
         },
         Patch {
             route: route!("env", "REMOVE"),
-            operation: Op::RemoveAndPruneEmptyMapping,
+            operation: Op::Remove,
         },
     ];
 
