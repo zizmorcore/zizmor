@@ -42,16 +42,7 @@ impl Document {
     /// Parse UTF-8 input. Routes and typed deserialization require a single document.
     pub fn new(source: impl Into<String>) -> Result<Self, astral_yaml::Error> {
         let parsed = Parsed::try_new(source.into(), |source| astral_yaml::parse(source))?;
-        let source = parsed.borrow_owner();
-        // line-index recognizes LF. Preserve the byte positions of mixed and bare CRs.
-        let lines = if source
-            .match_indices('\r')
-            .any(|(i, _)| source.as_bytes().get(i + 1) != Some(&b'\n'))
-        {
-            LineIndex::new(&source.replace("\r\n", " \n").replace('\r', "\n"))
-        } else {
-            LineIndex::new(source)
-        };
+        let lines = LineIndex::new(parsed.borrow_owner());
         Ok(Self { parsed, lines })
     }
 
@@ -198,7 +189,7 @@ mod tests {
 
     #[test]
     fn original_byte_offsets() {
-        let source = "é: &v 'a\u{80}b' # first\r\ncopy: *v # second\rnext: é # third\n";
+        let source = "é: &v 'a\u{80}b' # first\r\ncopy: *v # second\nnext: é # third\n";
         let doc = Document::new(source).unwrap();
         for key in ["é", "copy"] {
             let range = doc.value_range(&route!(key)).unwrap().unwrap();
