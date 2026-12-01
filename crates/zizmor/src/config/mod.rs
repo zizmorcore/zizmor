@@ -56,11 +56,11 @@ pub(crate) enum ConfigErrorInner {
 
     /// The overall configuration file is syntactically invalid.
     #[error("invalid configuration syntax")]
-    Syntax(#[source] astral_yaml_serde::Error),
+    Syntax(#[source] Box<astral_yaml_serde::Error>),
 
     /// A specific audit's configuration is syntactically invalid.
     #[error("invalid syntax for audit `{1}`")]
-    AuditSyntax(#[source] astral_yaml_serde::Error, &'static str),
+    AuditSyntax(#[source] Box<astral_yaml_serde::Error>, &'static str),
 
     /// The `unpinned-uses` config is semantically invalid.
     #[error("invalid `unpinned-uses` config")]
@@ -200,7 +200,7 @@ struct RawConfig {
 
 impl RawConfig {
     fn load(contents: &str) -> Result<Self, ConfigErrorInner> {
-        astral_yaml_serde::from_str(contents).map_err(ConfigErrorInner::Syntax)
+        astral_yaml_serde::from_str(contents).map_err(|e| ConfigErrorInner::Syntax(Box::new(e)))
     }
 
     fn rule_config<T>(&self, ident: &'static str) -> Result<Option<T>, ConfigErrorInner>
@@ -217,7 +217,7 @@ impl RawConfig {
             .collect();
         T::deserialize(&Value::Mapping(entries))
             .map(Some)
-            .map_err(|e| ConfigErrorInner::AuditSyntax(e, ident))
+            .map_err(|e| ConfigErrorInner::AuditSyntax(Box::new(e), ident))
     }
 }
 
