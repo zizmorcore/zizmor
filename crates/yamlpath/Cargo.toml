@@ -22,7 +22,6 @@ tree-sitter-yaml = { workspace = true }
 
 [dev-dependencies]
 astral-yaml-serde.workspace = true
-yaml_serde.workspace = true
 
 [lints]
 workspace = true
