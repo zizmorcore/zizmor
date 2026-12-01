@@ -30,7 +30,11 @@ static UNSAFE_ACTIONS_CHECKOUT: LazyLock<ActionCoordinate> =
 
 pub(crate) struct DangerousCheckout;
 
-audit_meta!(DangerousCheckout, "unsafe-checkout", "unsafe Git checkout");
+audit_meta!(
+    DangerousCheckout,
+    "dangerous-checkout",
+    "unsafe Git checkout"
+);
 
 impl DangerousCheckout {
     async fn process_step<'doc>(
@@ -64,11 +68,9 @@ impl DangerousCheckout {
                         .primary()
                         .with_keys(["with".into(), "allow-unsafe-pr-checkout".into()])
                         .annotated("may enable unsafe checkouts here"),
-                    crate::models::coordinate::ControlOrigin::WithExpression => step
-                        .location()
-                        .primary()
-                        .with_keys(["with".into()])
-                        .annotated("may enable unsafe checkouts here"),
+                    // The entire `with:` block is an expression.
+                    // We don't bother flagging this because the `obfuscation` audit will.
+                    crate::models::coordinate::ControlOrigin::WithExpression => return Ok(vec![]),
                     _ => {
                         // Our coordinate can only be satisified through *some* `with:` state
                         // matched above.
