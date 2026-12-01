@@ -18,6 +18,8 @@ of `zizmor`.
 
 - `--collect=workflows` is now significantly faster for large remote inputs (#2589)
 
+- The [known-vulnerable-actions] audit is now significantly faster (#2598)
+
 ### Enhancements 🌱
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
