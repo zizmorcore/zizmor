@@ -163,7 +163,7 @@ jobs:
                 .run()
         })?,
         @r#"
-    @@ -5,10 +5,9 @@
+    @@ -5,10 +5,7 @@
        test:
          runs-on: ubuntu-latest
          env:
@@ -171,10 +171,10 @@ jobs:
            OTHER_VAR: keep-me
            ANOTHER_VAR: also-keep
          steps:
-           - env:
+    -      - env:
     -          ACTIONS_ALLOW_UNSECURE_COMMANDS: true
-    +          {}
-             run: echo "test"
+    -        run: echo "test"
+    +      - run: echo "test"
     "#
     );
 
