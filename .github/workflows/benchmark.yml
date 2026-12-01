@@ -8,18 +8,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  # Give unrelated label events their own group so benchmarks stay active.
-  group: >-
-    ${{ github.workflow }}-${{
-      (github.event.label.name == 'run-benchmarks' ||
-        (github.event.action == 'synchronize' &&
-          contains(github.event.pull_request.labels.*.name, 'run-benchmarks')))
-      && format('pr-{0}', github.event.pull_request.number)
-      || format('run-{0}', github.run_id)
-    }}
-  cancel-in-progress: true
-
 jobs:
   benchmarks:
     name: Run benchmarks
@@ -27,6 +15,9 @@ jobs:
       github.event.label.name == 'run-benchmarks' ||
         (github.event.action == 'synchronize' &&
           contains(github.event.pull_request.labels.*.name, 'run-benchmarks'))
+    concurrency:
+      group: benchmarks-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
       contents: read
