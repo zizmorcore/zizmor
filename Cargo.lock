@@ -136,18 +136,18 @@ dependencies = [
 
 [[package]]
 name = "astral-yaml"
-version = "0.0.7"
+version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ceecf101d3d1683acc194dda360a4093088f8e4470d2a32d3ebe13111887bff"
+checksum = "a8f236bb51754f46779afdbb31b78a06595fb39181a83a775919f7768291e9d3"
 dependencies = [
  "memchr",
 ]
 
 [[package]]
 name = "astral-yaml-serde"
-version = "0.0.7"
+version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "373a2148cbc078e90d38edd4064a83cd59bc9a3a5daa7c98cfcfae8f48bda704"
+checksum = "1c34406fe59287bfd70195fcd60043926c612e3e2e7a88b11f84be2d4a66b1b6"
 dependencies = [
  "astral-yaml",
  "memchr",
