@@ -134,15 +134,10 @@ impl KnownVulnerableActions {
             let first_patched_version = advisory
                 .vulnerabilities
                 .iter()
-                .find(|v| {
-                    // TODO(ww): it'd be nice to have a well-typed comparison
-                    // for repo slugs, rather than just case-insensitive string equality here.
-                    v.package.ecosystem == "actions"
-                        && v.package.name.eq_ignore_ascii_case(slug.slug())
-                })
+                .find(|v| v.package.matches_action(&slug))
                 .and_then(|v| v.first_patched_version.clone());
 
-            results.push((severity, advisory.ghsa_id, first_patched_version));
+            results.push((severity, advisory.ghsa_id.clone(), first_patched_version));
         }
 
         Ok(results)

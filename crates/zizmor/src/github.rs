@@ -7,6 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     fmt::Display,
     io,
+    ops::RangeBounds as _,
     str::FromStr,
     sync::Arc,
 };
@@ -20,24 +21,28 @@ use http_cache_reqwest::{
 };
 use itertools::Itertools as _;
 use reqwest::{
-    Response, StatusCode,
-    header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, InvalidHeaderValue},
+    Response, StatusCode, Url,
+    header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, InvalidHeaderValue, LINK},
     retry,
 };
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
 use serde::{Deserialize, de::DeserializeOwned};
 use tar_codec::{Archive as _, Member, MemberPayload as _, TarArchive};
 use thiserror::Error;
+use tokio::sync::OnceCell;
 use tokio_util::io::StreamReader;
 use tracing::instrument;
 
 use crate::{
     CollectionOptions,
-    models::repo_ref::Slug,
+    models::{
+        repo_ref::Slug,
+        version::{Version, VersionNumber, VersionRange},
+    },
     registry::input::{
         CollectionContext, CollectionError, InputGroup, InputKey, InputKind, InputSlug,
     },
-    utils::ZIZMOR_AGENT,
+    utils::{ZIZMOR_AGENT, once::static_regex},
 };
 
 mod lineref;
@@ -45,6 +50,8 @@ mod pktline;
 
 // TODO(ww): Make this configurable?
 const MAX_CONCURRENT_BLOB_FETCHES: usize = 8;
+
+static_regex!(NEXT_PAGE_LINK, r#"<([^>]+)>\s*;\s*rel="next""#);
 
 const FETCH_WORKFLOWS_QUERY: &str = r#"
     query FetchWorkflows($owner: String!, $repo: String!, $expression: String!) {
@@ -234,6 +241,9 @@ pub(crate) enum ClientError {
     /// A GraphQL query failed.
     #[error("couldn't complete GraphQL query: {0}")]
     GraphQL(String),
+    /// GitHub sent an advisory pagination link without a usable cursor.
+    #[error("invalid GitHub advisory pagination link")]
+    InvalidAdvisoryPagination,
     /// Any of the errors above, wrapped from concurrent contexts.
     #[error(transparent)]
     Inner(#[from] Arc<Self>),
@@ -340,6 +350,7 @@ pub(crate) struct Client {
     base_client: ClientWithMiddleware,
     api_client: ClientWithMiddleware,
     ref_cache: MokaCache<String, Vec<RemoteHead>>,
+    gha_advisories: Arc<OnceCell<HashMap<String, Vec<Arc<Advisory>>>>>,
 }
 
 impl Client {
@@ -401,6 +412,7 @@ impl Client {
             base_client: base_client.into(),
             api_client,
             ref_cache: MokaCache::new(100),
+            gha_advisories: Arc::default(),
         })
     }
 
@@ -816,27 +828,105 @@ impl Client {
         }
     }
 
+    /// List advisories affecting the given version of a GitHub Actions package.
     #[instrument(skip(self))]
     pub(crate) async fn gha_advisories(
         &self,
         slug: &Slug<'_>,
         version: &str,
-    ) -> Result<Vec<Advisory>, ClientError> {
-        // TODO: Paginate this as well.
-        let url = format!("{api_base}/advisories", api_base = self.api_base);
+    ) -> Result<Vec<Arc<Advisory>>, ClientError> {
+        // Fetch and cache reviewed GitHub Actions advisories by repository name.
+        let by_package = self
+            .gha_advisories
+            .get_or_try_init(async || {
+                let mut by_package = HashMap::<_, Vec<_>>::new();
+                for advisory in self.list_gha_advisories(None).await? {
+                    let advisory = Arc::new(advisory);
+                    let package_names = advisory
+                        .vulnerabilities
+                        .iter()
+                        .filter(|vuln| vuln.package.ecosystem == "actions")
+                        .map(|vuln| vuln.package.name.to_ascii_lowercase())
+                        .unique();
+                    for name in package_names {
+                        by_package.entry(name).or_default().push(advisory.clone());
+                    }
+                }
+                Ok::<_, ClientError>(by_package)
+            })
+            .await?;
 
-        self.api_client
-            .get(url)
-            .query(&[
-                ("ecosystem", "actions"),
-                ("affects", &format!("{slug}@{version}")),
-            ])
-            .send()
+        let Some(advisories) = by_package.get(&slug.slug().to_ascii_lowercase()) else {
+            return Ok(vec![]);
+        };
+
+        let local_matches = Version::parse(version).ok().and_then(|version| {
+            let number = version.number();
+            let mut matches = vec![];
+            for advisory in advisories {
+                if advisory.affects(slug, &number)? {
+                    matches.push(advisory.clone());
+                }
+            }
+            Some(matches)
+        });
+        if let Some(matches) = local_matches {
+            return Ok(matches);
+        }
+
+        // Use GitHub's matcher for tags or ranges we can't interpret locally.
+        Ok(self
+            .list_gha_advisories(Some(&format!("{slug}@{version}")))
             .await?
-            .error_for_status()?
-            .json()
-            .await
-            .map_err(Into::into)
+            .into_iter()
+            .map(Arc::new)
+            .collect())
+    }
+
+    #[instrument(skip(self))]
+    async fn list_gha_advisories(
+        &self,
+        affects: Option<&str>,
+    ) -> Result<Vec<Advisory>, ClientError> {
+        let url = format!("{api_base}/advisories", api_base = self.api_base);
+        let mut query = vec![("ecosystem", "actions"), ("per_page", "100")];
+        if let Some(affects) = affects {
+            query.push(("affects", affects));
+        }
+
+        let mut advisories = vec![];
+        let mut after: Option<String> = None;
+        loop {
+            let mut request = self.api_client.get(&url).query(&query);
+            if let Some(after) = &after {
+                request = request.query(&[("after", after)]);
+            }
+            let response = request.send().await?.error_for_status()?;
+            let next_link = response
+                .headers()
+                .get_all(LINK)
+                .iter()
+                .filter_map(|header| header.to_str().ok())
+                .find_map(|header| NEXT_PAGE_LINK.captures(header));
+            after = next_link
+                .map(|link| {
+                    // Reuse the same endpoint and filters, taking only the cursor
+                    // from the link so credentials stay on the configured host.
+                    Url::parse(&link[1])
+                        .ok()
+                        .and_then(|url| {
+                            url.query_pairs()
+                                .find(|(key, _)| key == "after")
+                                .map(|(_, cursor)| cursor.into_owned())
+                        })
+                        .ok_or(ClientError::InvalidAdvisoryPagination)
+                })
+                .transpose()?;
+            advisories.extend(response.json::<Vec<Advisory>>().await?);
+            if after.is_none() {
+                return Ok(advisories);
+            }
+        }
     }
 
     /// Like [`Self::fetch_single_file`], but for fetching a file by its OID.
@@ -1216,18 +1306,61 @@ pub(crate) struct Advisory {
     pub(crate) vulnerabilities: Vec<Vulnerability>,
 }
 
+impl Advisory {
+    /// Whether this advisory affects the action version, if its ranges are understood.
+    fn affects(&self, slug: &Slug<'_>, version: &VersionNumber) -> Option<bool> {
+        let mut affected = false;
+        for vulnerability in &self.vulnerabilities {
+            if vulnerability.package.matches_action(slug) {
+                affected |= vulnerability.vulnerable_version_range.contains(version)?;
+            }
+        }
+        Some(affected)
+    }
+}
+
 /// Represents a vulnerability within a GHSA advisory.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Vulnerability {
     pub(crate) package: VulnerablePackage,
     pub(crate) first_patched_version: Option<String>,
+    #[serde(default)]
+    vulnerable_version_range: AdvisoryVersionRange,
+}
+
+/// A GitHub advisory range, with missing and unsupported ranges left for GitHub to evaluate.
+#[derive(Debug, Default, Deserialize)]
+#[serde(from = "Option<String>")]
+struct AdvisoryVersionRange(Option<VersionRange<VersionNumber>>);
+
+impl From<Option<String>> for AdvisoryVersionRange {
+    fn from(raw_range: Option<String>) -> Self {
+        Self(
+            raw_range
+                .as_deref()
+                .and_then(VersionRange::parse_ghsa_range),
+        )
+    }
+}
+
+impl AdvisoryVersionRange {
+    fn contains(&self, version: &VersionNumber) -> Option<bool> {
+        self.0.as_ref().map(|range| range.contains(version))
+    }
 }
 
 /// Represents a vulnerable package within a GHSA advisory.
 #[derive(Debug, Deserialize)]
 pub(crate) struct VulnerablePackage {
-    pub(crate) name: String,
-    pub(crate) ecosystem: String,
+    name: String,
+    ecosystem: String,
+}
+
+impl VulnerablePackage {
+    /// Whether this package refers to the given GitHub Actions repository.
+    pub(crate) fn matches_action(&self, slug: &Slug<'_>) -> bool {
+        self.ecosystem == "actions" && self.name.eq_ignore_ascii_case(slug.slug())
+    }
 }
 
 #[cfg(test)]
