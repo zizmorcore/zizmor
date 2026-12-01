@@ -1,55 +1,124 @@
-name: CodSpeed Benchmarks
+name: Benchmarks
 
 on:
-  push:
-    branches:
-      - "main"
   pull_request:
     types:
-      - opened
-      - synchronize
-      - reopened
-      - ready_for_review
       - labeled
-  # `workflow_dispatch` allows CodSpeed to trigger backtest
-  # performance analysis in order to generate initial data.
-  workflow_dispatch:
+      - synchronize
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Give unrelated label events their own group so benchmarks stay active.
+  group: >-
+    ${{ github.workflow }}-${{
+      (github.event.label.name == 'run-benchmarks' ||
+        (github.event.action == 'synchronize' &&
+          contains(github.event.pull_request.labels.*.name, 'run-benchmarks')))
+      && format('pr-{0}', github.event.pull_request.number)
+      || format('run-{0}', github.run_id)
+    }}
   cancel-in-progress: true
 
 jobs:
   benchmarks:
     name: Run benchmarks
-    # PRs only get benchmarked if they have the `run-benchmarks` label.
-    # Forks don't have access to CodSpeed secrets, so skip them.
     if: |
-      github.repository_owner == 'zizmorcore'
-        && (contains(github.event.pull_request.labels.*.name, 'run-benchmarks')
-          || github.event_name == 'push'
-          || github.event_name == 'workflow_dispatch')
+      github.event.label.name == 'run-benchmarks' ||
+        (github.event.action == 'synchronize' &&
+          contains(github.event.pull_request.labels.*.name, 'run-benchmarks'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.report.outputs.markdown }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - name: Check out base
+        uses: actions/checkout@v7.0.1
         with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
-      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Check out head
+        uses: actions/checkout@v7.0.1
         with:
-          cache-all-crates: true
+          path: head
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v10.4.0
-
-      - name: Build zizmor (release)
-        run: cargo build --release
-
-      - name: Run the benchmarks
-        uses: CodSpeedHQ/action@v5.8.0
         with:
-          mode: walltime
-          run: make bench
+          enable-cache: false
+
+      - name: Build base
+        working-directory: base
+        run: cargo build --release --locked -p zizmor
+
+      - name: Build head
+        working-directory: head
+        run: cargo build --release --locked -p zizmor
+
+      - name: Run benchmarks
+        working-directory: head
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          ZIZMOR_BASE: ${{ github.workspace }}/base/target/release/zizmor
+          ZIZMOR_HEAD: ${{ github.workspace }}/head/target/release/zizmor
+        run: make bench
+
+      - name: Write benchmark report
+        id: report
+        working-directory: head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            printf '### Benchmark results\n\n'
+            printf 'Base %s · Head %s · [Workflow run](%s/%s/actions/runs/%s)\n\n' \
+              "$BASE_SHA" "$HEAD_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            uv run --script --locked support/bench-report.py target/bench/*.json
+          } > benchmark-report.md
+          cat benchmark-report.md >> "$GITHUB_STEP_SUMMARY"
+          {
+            printf 'markdown<<BENCHMARK_REPORT\n'
+            cat benchmark-report.md
+            printf 'BENCHMARK_REPORT\n'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload benchmark JSON
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: benchmark-results
+          path: head/target/bench/*.json
+          if-no-files-found: error
+
+  comment:
+    name: Post benchmark results
+    needs: benchmarks
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Create or update benchmark comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPORT: ${{ needs.benchmarks.outputs.report }}
+        run: |
+          : "${REPORT:?Benchmark report is missing}"
+          marker='<!-- zizmor-benchmark-results -->'
+          body=$(printf '%s\n<details>\n<summary>Automated notes</summary>\n\n%s\n\n</details>\n' \
+            "$marker" "$REPORT")
+          comment_id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" |
+            jq -r --arg marker "$marker" '
+              first(.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker))) | .id) // empty
+            ')
+          if [[ -n "$comment_id" ]]; then
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" --raw-field "body=$body"
+          else
+            gh api --silent --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --raw-field "body=$body"
+          fi

@@ -55,7 +55,7 @@ pinact:
 
 .PHONY: bench
 bench:
-	uv run --only-group=bench pytest bench/ --codspeed
+	uv run --locked --only-group bench bash bench/run.sh
 
 .PHONY: generate-schema
 generate-schema:

@@ -16,9 +16,5 @@ manifest-path = "crates/zizmor/Cargo.toml"
 include = [{ path = "README.md", format = "sdist" }, { path = "LICENSE", format = "sdist" }]
 
 [dependency-groups]
-bench = [
-    "pytest>=9.1.1",
-    "pytest-codspeed>=5.0.3",
-    "urllib3>=2.6.2",
-]
+bench = ["astral-dev-toolchain-hyperfine==2.0.0"]
 docs = ["zensical"]
