@@ -55,7 +55,7 @@ impl Document {
         Ok(Self { parsed, lines })
     }
 
-    /// The same stream used for route queries can be deserialized with Astral Serde.
+    /// The same stream used for route queries can be deserialized with `astral-yaml-serde`.
     pub fn stream(&self) -> &Stream<'_> {
         self.parsed.borrow_dependent()
     }
