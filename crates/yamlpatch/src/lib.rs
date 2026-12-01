@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use astral_yaml_serde::{
     EditableYaml, Value,
-    edit::{CollectionStyle, CommentPlacement, Cursor, MappingMut, NodeKind},
+    edit::{CommentPlacement, Cursor, MappingMut, NodeKind},
 };
 use thiserror::Error;
 use yamlpath::{Component, Document, Route};
@@ -91,9 +91,7 @@ impl Patch<'_> {
                 }
             }
             Op::Replace(value) => {
-                let mut cursor = select(root, path, document)?;
-                cursor.set(value)?;
-                inherit_mapping_style(cursor, None)?;
+                select(root, path, document)?.set(value)?;
             }
             Op::RewriteString { from, to } => {
                 let mut cursor = select(root, path, document)?;
@@ -106,14 +104,13 @@ impl Patch<'_> {
             }
             Op::Add { key, value } => {
                 let mut mapping = mapping(root, path, document)?;
-                let parent_style = mapping_style(&mapping)?;
                 let entry = mapping.entry(key)?;
                 if entry.is_occupied() {
                     return Err(Error::InvalidOperation(format!(
                         "key '{key}' already exists"
                     )));
                 }
-                inherit_mapping_style(entry.or_insert(value)?, Some(parent_style))?;
+                entry.or_insert(value)?;
             }
             Op::SetField {
                 mapping: name,
@@ -121,7 +118,6 @@ impl Patch<'_> {
                 value,
             } => {
                 let mut parent = mapping(root, path, document)?;
-                let parent_style = mapping_style(&parent)?;
                 let mut field = parent.entry(name)?.or_insert(Value::Null)?;
                 check_anchor(&field, document)?;
                 expand_alias(&mut field)?;
@@ -129,16 +125,12 @@ impl Patch<'_> {
                     && field.read::<Value>()? == Value::Null
                 {
                     field.set(Value::Mapping(Vec::new()))?;
-                    field.set_collection_style(parent_style)?;
                 }
                 let mut mapping = field.into_mapping()?;
-                let inherited_style = if let Some(target) = mapping.get(key)? {
+                if let Some(target) = mapping.get(key)? {
                     check_anchor(&target, document)?;
-                    None
-                } else {
-                    Some(mapping_style(&mapping)?)
-                };
-                inherit_mapping_style(mapping.set(key, value)?, inherited_style)?;
+                }
+                mapping.set(key, value)?;
             }
             Op::ReplaceComment { new } | Op::EmplaceComment { new } => {
                 let mut cursor = select(root, path, document)?;
@@ -177,41 +169,6 @@ fn mapping<'edit, 'doc>(
     let mut cursor = select(root, path, document)?;
     expand_alias(&mut cursor)?;
     Ok(cursor.into_mapping()?)
-}
-
-fn mapping_style(mapping: &MappingMut<'_, '_>) -> Result<CollectionStyle, Error> {
-    let NodeKind::Mapping { style, .. } = mapping.node()?.kind() else {
-        unreachable!("MappingMut selects a mapping")
-    };
-    Ok(*style)
-}
-
-// Astral serializes new collections in flow style. Match mappings to their parent.
-fn inherit_mapping_style(
-    mut cursor: Cursor<'_, '_>,
-    parent_style: Option<CollectionStyle>,
-) -> Result<(), Error> {
-    match cursor.node()?.kind() {
-        NodeKind::Mapping { style: current, .. } => {
-            let style = parent_style.unwrap_or(*current);
-            if style != *current {
-                cursor.set_collection_style(style)?;
-            }
-            let mut mapping = cursor.into_mapping()?;
-            for index in 0..mapping.len() {
-                inherit_mapping_style(mapping.value_at(index)?, Some(style))?;
-            }
-        }
-        NodeKind::Sequence { style, .. } => {
-            let style = *style;
-            let mut sequence = cursor.into_sequence()?;
-            for index in 0..sequence.len() {
-                inherit_mapping_style(sequence.item(index)?, Some(style))?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 fn select<'edit, 'doc>(

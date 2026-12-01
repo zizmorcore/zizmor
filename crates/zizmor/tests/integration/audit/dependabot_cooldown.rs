@@ -269,12 +269,13 @@ updates:
                 .run()
         })?,
         @"
-    @@ -4,7 +4,7 @@
+    @@ -4,7 +4,8 @@
      updates:
        - package-ecosystem: pip
          directory: /
     -    cooldown: {}
-    +    cooldown: {default-days: 7}
+    +    cooldown:
+    +      default-days: 7
          schedule:
            interval: daily
          insecure-external-code-execution: deny
