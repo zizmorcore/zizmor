@@ -162,6 +162,28 @@ fn remove_rejects_the_root_and_missing_keys() {
 }
 
 #[test]
+fn remove_preserves_a_mapping_with_an_entry_added_by_an_earlier_patch() -> Result<(), Error> {
+    let doc = Document::new("env:\n  REMOVE: true").expect("valid YAML fixture");
+    let patches = [
+        Patch {
+            route: route!("env"),
+            operation: Op::Add {
+                key: "KEEP".into(),
+                value: Value::Bool(true),
+            },
+        },
+        Patch {
+            route: route!("env", "REMOVE"),
+            operation: Op::RemoveAndPruneEmptyMapping,
+        },
+    ];
+
+    let fixed = apply_yaml_patches(&doc, &patches)?;
+    assert_eq!(fixed, "env:\n  KEEP: true");
+    Ok(())
+}
+
+#[test]
 fn editing_through_an_alias_changes_only_that_use() -> Result<(), Error> {
     let source = "\
 defaults: &step {env: {CI: false}}

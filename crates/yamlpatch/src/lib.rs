@@ -57,6 +57,9 @@ pub enum Op<'doc> {
     },
     /// Remove a mapping entry or a sequence item at its use site.
     Remove,
+    /// Remove a mapping entry and its parent if the parent is an empty mapping
+    /// and is itself the value of a mapping entry.
+    RemoveAndPruneEmptyMapping,
 }
 
 /// Apply the edits in a single transaction and return Astral's rendered YAML.
@@ -72,19 +75,29 @@ pub fn apply_yaml_patches(document: &Document, patches: &[Patch<'_>]) -> Result<
 }
 
 impl Patch<'_> {
-    fn apply(&self, root: Cursor<'_, '_>, document: &Document) -> Result<(), Error> {
+    fn apply(&self, mut root: Cursor<'_, '_>, document: &Document) -> Result<(), Error> {
         let path = self.route.components();
         match &self.operation {
-            Op::Remove => {
-                let (last, parent) = path.split_last().ok_or_else(|| {
+            Op::Remove | Op::RemoveAndPruneEmptyMapping => {
+                let (last, parent_path) = path.split_last().ok_or_else(|| {
                     Error::InvalidOperation("cannot remove the document root".into())
                 })?;
-                let mut parent = select(root, parent, document)?;
+                let mut parent = select(root.reborrow(), parent_path, document)?;
                 expand_alias(&mut parent)?;
                 match last {
                     Component::Key(name) => {
-                        if !parent.into_mapping()?.remove(name)? {
+                        let mut mapping = parent.into_mapping()?;
+                        if !mapping.remove(name)? {
                             return Err(Error::InvalidOperation(format!("no such key: {name}")));
+                        }
+                        if matches!(self.operation, Op::RemoveAndPruneEmptyMapping)
+                            && mapping.is_empty()
+                            && let Some((Component::Key(parent_key), grandparent)) =
+                                parent_path.split_last()
+                        {
+                            select(root, grandparent, document)?
+                                .into_mapping()?
+                                .remove(parent_key)?;
                         }
                     }
                     Component::Index(i) => parent.into_sequence()?.remove(*i)?,
