@@ -30,15 +30,17 @@ fn added_mappings_inherit_block_or_flow_style() -> Result<(), Error> {
     };
 
     let block = patch("runs-on: linux", route!(), add.clone())?;
-    insta::assert_snapshot!(block, @r#"
+    insta::assert_snapshot!(block, @"
     runs-on: linux
     strategy:
-      "matrix":
-        "version": [1, 2]
-    "#);
+      matrix:
+        version:
+          - 1
+          - 2
+    ");
 
     let flow = patch("{runs-on: linux}", route!(), add)?;
-    insta::assert_snapshot!(flow, @r#"{runs-on: linux, strategy: {"matrix": {"version": [1, 2]}}}"#);
+    insta::assert_snapshot!(flow, @"{runs-on: linux, strategy: {matrix: {version: [1, 2]}}}");
     Ok(())
 }
 
@@ -83,7 +85,8 @@ fn set_field_uses_the_enclosing_or_existing_mapping_style() -> Result<(), Error>
     let empty = patch("uses: actions/checkout@v4\nwith: {}", route!(), set)?;
     insta::assert_snapshot!(empty, @"
     uses: actions/checkout@v4
-    with: {persist-credentials: false}
+    with:
+      persist-credentials: false
     ");
     Ok(())
 }
@@ -97,18 +100,20 @@ fn set_field_preserves_an_explicit_flow_value() -> Result<(), Error> {
     };
 
     let added = patch("strategy:\n  fail-fast: false", route!(), set.clone())?;
-    insta::assert_snapshot!(added, @r#"
+    insta::assert_snapshot!(added, @"
     strategy:
       fail-fast: false
       matrix:
-        "version": [1, 2]
-    "#);
+        version:
+          - 1
+          - 2
+    ");
 
     let replaced = patch("strategy:\n  matrix: {version: [0]}", route!(), set)?;
-    insta::assert_snapshot!(replaced, @r#"
+    insta::assert_snapshot!(replaced, @"
     strategy:
-      matrix: {"version": [1, 2]}
-    "#);
+      matrix: {version: [1, 2]}
+    ");
     Ok(())
 }
 
@@ -167,11 +172,13 @@ second: *step";
         route!("first", "env", "CI"),
         Op::Replace(Value::Bool(true)),
     )?;
-    insta::assert_snapshot!(fixed, @r#"
+    insta::assert_snapshot!(fixed, @"
     defaults: &step {env: {CI: false}}
-    first: {"env": {"CI": true}}
+    first:
+      env:
+        CI: true
     second: *step
-    "#);
+    ");
     Ok(())
 }
 
@@ -190,11 +197,13 @@ other: *inputs";
             value: Value::Bool(false),
         },
     )?;
-    insta::assert_snapshot!(fixed, @r#"
+    insta::assert_snapshot!(fixed, @"
     inputs: &inputs {fetch-depth: 1}
-    with: {"fetch-depth": 1, persist-credentials: false}
+    with:
+      fetch-depth: 1
+      persist-credentials: false
     other: *inputs
-    "#);
+    ");
     Ok(())
 }
 
@@ -215,7 +224,9 @@ macos: *versions",
     let fixed = apply_yaml_patches(&doc, &patches)?;
     insta::assert_snapshot!(fixed, @"
     versions: &versions [20, 22, 24]
-    linux: [20, 24]
+    linux:
+      - 20
+      - 24
     macos: *versions
     ");
     Ok(())
