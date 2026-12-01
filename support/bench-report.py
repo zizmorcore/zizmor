@@ -8,35 +8,37 @@ import argparse
 import json
 import os
 from pathlib import Path
-
-
-def wall_clock_stats(result: dict) -> tuple[float, float]:
-    stats = result["summary"]["time_wall_clock"]
-    mean, stddev = stats["mean"], stats["stddev"]
-    if type(mean) not in (int, float) or type(stddev) not in (int, float):
-        raise ValueError("expected numeric wall-clock mean and standard deviation")
-    return mean, stddev
+from statistics import quantiles
 
 
 def milliseconds(seconds: float) -> str:
     return f"{seconds * 1000:.3f}".rstrip("0").rstrip(".")
 
 
+def wall_clock_stats(result: dict) -> tuple[float, str]:
+    samples = [run["time_wall_clock"]["value"] for run in result["measurements"]]
+    lower, median, upper = quantiles(samples, method="inclusive")
+    return median, f"{milliseconds(median)} [{milliseconds(lower)}–{milliseconds(upper)}]"
+
+
 def report_row(path: Path) -> str:
     with path.open(encoding="utf-8") as source:
         base, head = json.load(source)["results"]
-    base_mean, base_stddev = wall_clock_stats(base)
-    head_mean, head_stddev = wall_clock_stats(head)
+    base_median, base_wall = wall_clock_stats(base)
+    head_median, head_wall = wall_clock_stats(head)
 
     change = "n/a"
-    if base_mean != 0:
-        delta = round((head_mean / base_mean - 1) * 100, 1)
+    if base_median != 0:
+        delta = round((head_median / base_median - 1) * 100, 1)
         change = f"{delta:+g}%" if delta else "0%"
 
-    return (
-        f"| {path.stem} | {milliseconds(base_mean)} ± {milliseconds(base_stddev)} "
-        f"| {milliseconds(head_mean)} ± {milliseconds(head_stddev)} | {change} |"
-    )
+    cpu = "—"
+    if path.stem.startswith("online-"):
+        base_cpu = milliseconds(base["summary"]["time_cpu"]["median"])
+        head_cpu = milliseconds(head["summary"]["time_cpu"]["median"])
+        cpu = f"{base_cpu} → {head_cpu}"
+
+    return f"| {path.stem} | {base_wall} | {head_wall} | {change} | {cpu} |"
 
 
 def github_header() -> str:
@@ -73,8 +75,8 @@ def main() -> None:
 
     if args.github:
         print(github_header())
-    print("| Benchmark | Base (ms) | Head (ms) | Change |")
-    print("| --- | ---: | ---: | ---: |")
+    print("| Benchmark | Base wall (ms) | Head wall (ms) | Change | CPU (ms) |")
+    print("| --- | ---: | ---: | ---: | ---: |")
     print("\n".join(rows))
 
 
