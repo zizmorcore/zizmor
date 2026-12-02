@@ -114,7 +114,6 @@ def main() -> None:
         parser.error("--runs must be positive and --warmup must be nonnegative")
 
     os.chdir(Path(__file__).resolve().parents[1])
-    os.environ["LC_ALL"] = "C"
     binaries = {}
     for side in ("base", "head"):
         variable = f"ZIZMOR_{side.upper()}"
