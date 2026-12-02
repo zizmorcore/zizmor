@@ -49,8 +49,10 @@ def report_row(name: str, paths: list[Path]) -> str:
     base_times, head_times = [], []
     base_cpus, head_cpus = [], []
     changes_by_runner = []
+    failed_pairs = 0
     for path in paths:
         data = json.loads(path.read_text(encoding="utf-8"))
+        failed_pairs += len(data.get("failed_pairs", []))
         base, head = data["results"]
         runs_base = samples(base, "time_wall_clock")
         runs_head = samples(head, "time_wall_clock")
@@ -78,6 +80,9 @@ def report_row(name: str, paths: list[Path]) -> str:
             confidence = f"[{percent(interval[0])}, {percent(interval[1])}]"
     else:
         change = percent(head_median / base_median - 1) if base_median else "n/a"
+
+    if failed_pairs:
+        change += f" ({len(base_times)}/{len(base_times) + failed_pairs} pairs)"
 
     cpu = "—"
     if base_cpus:

@@ -50,33 +50,53 @@ def quote_command(argv: list[str]) -> str:
     return " ".join('"' + arg.replace("\\", "\\\\").replace('"', '\\"') + '"' for arg in argv)
 
 
-def benchmark(commands: dict[str, list[str]], runs: int, warmup: int, raw_output: Path) -> dict:
+def benchmark(
+    commands: dict[str, list[str]], runs: int, warmup: int, raw_output: Path, *, online: bool
+) -> dict:
     for _ in range(warmup):
         for command in commands.values():
             subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
 
-    order = ["base", "head"] * (runs // 2)
+    orders = [("base", "head"), ("head", "base")]
+    pairs = orders * (runs // 2)
     if runs % 2:
-        order.append(random.choice(["base", "head"]))
-    random.shuffle(order)
+        pairs.append(random.choice(orders))
+    random.shuffle(pairs)
 
     command_lines = {name: quote_command(command) for name, command in commands.items()}
-    schedule = [side for first in order for side in (first, "head" if first == "base" else "base")]
     args = ["hyperfine", "--shell=none", "--runs", "1", "--export-json", str(raw_output)]
-    for side in schedule:
-        args.extend(["--command-name", side, command_lines[side]])
+    if online:
+        args.append("--ignore-failure=1")
+    for pair in pairs:
+        for side in pair:
+            args.extend(["--command-name", side, command_lines[side]])
     subprocess.run(args, stdout=sys.stderr, check=True)
 
     samples = {side: [] for side in commands}
+    pair_order = []
+    failed_pairs = []
     results = json.loads(raw_output.read_text(encoding="utf-8"))["results"]
-    for side, result in zip(schedule, results, strict=True):
-        if result["name"] != side:
-            raise ValueError(f"Expected Hyperfine result for {side}")
-        [measurement] = result["measurements"]
-        samples[side].append(measurement)
+    for index, (pair, left, right) in enumerate(zip(pairs, results[::2], results[1::2], strict=True), 1):
+        measurements = {}
+        for side, result in zip(pair, (left, right), strict=True):
+            if result["name"] != side:
+                raise ValueError(f"Expected Hyperfine result for {side}")
+            [measurements[side]] = result["measurements"]
+        exits = {side: measurement["exit_code"] for side, measurement in measurements.items()}
+        if any(exits.values()):
+            failed_pairs.append({"pair": index, "exit_codes": exits})
+            print(f"Discarding pair {index} (base exit {exits['base']}, head exit {exits['head']})", file=sys.stderr)
+            continue
+        pair_order.append(pair[0])
+        for side, measurement in measurements.items():
+            samples[side].append(measurement)
+
+    if not pair_order:
+        raise SystemExit("No successful benchmark pairs")
 
     return {
-        "pair_order": order,
+        "pair_order": pair_order,
+        "failed_pairs": failed_pairs,
         "results": [
             {"name": side, "command": command_lines[side], "measurements": measurements}
             for side, measurements in samples.items()
@@ -118,7 +138,9 @@ def main() -> None:
                 directory = Path(temporary)
                 flags = workload_args(name, directory)
                 commands = {side: [binary, *flags] for side, binary in binaries.items()}
-                results = benchmark(commands, args.runs, args.warmup, directory / "raw.json")
+                results = benchmark(
+                    commands, args.runs, args.warmup, directory / "raw.json", online=name.startswith("online-")
+                )
                 (Path(staging) / f"{name}.json").write_text(json.dumps(results) + "\n", encoding="utf-8")
         for path in Path(staging).glob("*.json"):
             path.replace(output / path.name)
