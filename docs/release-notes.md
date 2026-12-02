@@ -20,6 +20,8 @@ of `zizmor`.
 
 - The [known-vulnerable-actions] audit is now significantly faster (#2598)
 
+- Remote input collection is now faster and uses less peak memory (#2602)
+
 ### Enhancements 🌱
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
