@@ -9,11 +9,9 @@
 
 Format-preserving YAML feature extraction.
 
-`yamlpath` uses [`tree-sitter`] and [`tree-sitter-yaml`] under the hood.
+`yamlpath` uses [`astral-yaml`] under the hood.
 
-[`tree-sitter`]: https://github.com/tree-sitter/tree-sitter
-
-[`tree-sitter-yaml`]: https://github.com/tree-sitter-grammars/tree-sitter-yaml
+[`astral-yaml`]: https://github.com/astral-sh/astral-yaml
 
 > [!IMPORTANT]
 >

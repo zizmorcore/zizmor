@@ -9,10 +9,11 @@
 
 Comment and format-preserving YAML patch operations.
 
-`yamlpatch` builds on [`yamlpath`] to provide surgical modification capabilities
-while preserving comments, formatting, and structure.
+`yamlpatch` builds on [`yamlpath`] and [`astral-yaml-serde`] to provide surgical
+modification capabilities while preserving comments, formatting, and structure.
 
 [`yamlpath`]: https://github.com/zizmorcore/zizmor/tree/main/crates/yamlpath
+[`astral-yaml-serde`]: https://docs.rs/astral-yaml-serde
 
 > [!IMPORTANT]
 >
@@ -46,11 +47,10 @@ human review.
 - **Replace**: Replace a value at a specific path
 - **Add**: Add new key-value pairs to mappings
 - **Remove**: Remove keys or elements
-- **MergeInto**: Merge values into existing mappings
-- **Append**: Append items to block sequences
+- **SetField**: Set a field in a child mapping, creating the mapping if needed
 - **ReplaceComment**: Replace comments associated with features
 - **EmplaceComment**: Insert or update comments associated with features
-- **RewriteFragment**: Rewrite portions of string values (useful for templating)
+- **RewriteString**: Rewrite portions of string values (useful for templating)
 
 Each operation preserves the document's formatting and structure (as best-effort).
 

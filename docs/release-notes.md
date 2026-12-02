@@ -21,6 +21,9 @@ of `zizmor`.
 ### Enhancements 🌱
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
+- `zizmor` now uses `astral-yaml-serde` for YAML parsing, finding locations,
+  and fixes. YAML errors can include a field path and byte range. Applying a
+  fix can reformat surrounding YAML and normalize line endings.
 
 ### Bug Fixes 🐛
 
