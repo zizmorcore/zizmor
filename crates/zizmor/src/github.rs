@@ -894,6 +894,7 @@ impl Client {
             query.push(("affects", affects));
         }
 
+        // The global advisories endpoint ignores `page` and advances using `after`.
         let mut advisories = vec![];
         let mut after: Option<String> = None;
         loop {
@@ -916,7 +917,7 @@ impl Client {
                         .ok()
                         .and_then(|url| {
                             url.query_pairs()
-                                .find(|(key, _)| key == "after")
+                                .find(|(key, cursor)| key == "after" && !cursor.is_empty())
                                 .map(|(_, cursor)| cursor.into_owned())
                         })
                         .ok_or(ClientError::InvalidAdvisoryPagination)
