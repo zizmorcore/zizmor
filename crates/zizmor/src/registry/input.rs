@@ -99,6 +99,10 @@ pub(crate) enum CollectionError {
     #[error("GitHub API error while fetching remote input")]
     Client(#[from] ClientError),
 
+    /// A repository tarball could not be decoded.
+    #[error("failed to decode repository tarball")]
+    Archive(#[from] tar_codec::DecodeError),
+
     /// An I/O error occurred while loading the input.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
