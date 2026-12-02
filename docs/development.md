@@ -217,18 +217,6 @@ GH_TOKEN="$(gh auth token)" \
 The suite writes one JSON file per workload to `target/bench/`. Generate a
 Markdown table with `uv run support/bench-report.py target/bench/*.json`.
 
-`BENCH_RUNS` sets the number of timed pairs for each workload and defaults to
-10. Each pair runs both binaries back to back. The order is randomized with
-roughly equal numbers of base-first and head-first pairs. The change column
-reports the median of the per-pair percentage changes. The 95% confidence
-interval uses the ordered pair changes and requires at least six pairs.
-
-To combine independent runner jobs for the same base and head, pass the JSON
-files from each runner to `support/bench-report.py`. The report groups files
-with the same name and uses one median paired change per runner to estimate
-the change and its confidence interval. This interval requires at least six
-independent runner jobs.
-
 Run a single workload with `uv` to put Hyperfine on `PATH`. The benchmark script
 writes JSON to stdout and progress to stderr.
 
