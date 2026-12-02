@@ -1,4 +1,3 @@
-#!/usr/bin/env -S uv run --script --locked
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["astral-dev-toolchain-hyperfine==2.0.0"]
@@ -70,18 +69,21 @@ def benchmark(
     for pair in pairs:
         for side in pair:
             args.extend(["--command-name", side, command_lines[side]])
-    subprocess.run(args, stdout=sys.stderr, check=True)
+    subprocess.run(args, check=True)
 
     samples = {side: [] for side in commands}
     pair_order = []
     failed_pairs = []
     results = json.loads(raw_output.read_text(encoding="utf-8"))["results"]
-    for index, (pair, left, right) in enumerate(zip(pairs, results[::2], results[1::2], strict=True), 1):
+    for index, (pair, first, second) in enumerate(
+        zip(pairs, results[::2], results[1::2], strict=True), start=1
+    ):
         measurements = {}
-        for side, result in zip(pair, (left, right), strict=True):
+        for side, result in zip(pair, (first, second)):
             if result["name"] != side:
                 raise ValueError(f"Expected Hyperfine result for {side}")
-            [measurements[side]] = result["measurements"]
+            [measurement] = result["measurements"]
+            measurements[side] = measurement
         exits = {side: measurement["exit_code"] for side, measurement in measurements.items()}
         if any(exits.values()):
             failed_pairs.append({"pair": index, "exit_codes": exits})
