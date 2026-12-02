@@ -22,8 +22,14 @@ def samples(result: dict, metric: str) -> list[float]:
 
 
 def wall_clock_stats(times: list[float]) -> tuple[float, str]:
-    lower, middle, upper = quantiles(times, method="inclusive") if len(times) > 1 else times * 3
-    return middle, f"{milliseconds(middle)} [{milliseconds(lower)}–{milliseconds(upper)}]"
+    if len(times) == 1:
+        lower = middle = upper = times[0]
+    else:
+        lower, middle, upper = quantiles(times, method="inclusive")
+
+    spread = f"[{milliseconds(lower)}–{milliseconds(upper)}]"
+    return middle, f"{milliseconds(middle)} {spread}"
+
 
 def percent(change: float) -> str:
     delta = round(change * 100, 1)
@@ -34,12 +40,13 @@ def median_interval(values: list[float]) -> tuple[float, float] | None:
     """Return a distribution-free interval with at least 95% coverage."""
     ordered = sorted(values)
     count = len(ordered)
-    tail = 0
+    tail_outcomes = 0
     interval = None
-    # Order statistics give a two-sided interval via the exact binomial tail.
+    # Each binomial tail can account for at most 2.5% of the outcomes.
+    max_tail_outcomes = 2**count // 40
     for rank in range(count // 2):
-        tail += comb(count, rank)
-        if 40 * tail > 2**count:
+        tail_outcomes += comb(count, rank)
+        if tail_outcomes > max_tail_outcomes:
             break
         interval = ordered[rank], ordered[-rank - 1]
     return interval
@@ -54,17 +61,22 @@ def report_row(name: str, paths: list[Path]) -> str:
         data = json.loads(path.read_text(encoding="utf-8"))
         failed_pairs += len(data.get("failed_pairs", []))
         base, head = data["results"]
-        runs_base = samples(base, "time_wall_clock")
-        runs_head = samples(head, "time_wall_clock")
-        base_times.extend(runs_base)
-        head_times.extend(runs_head)
+        base_wall_times = samples(base, "time_wall_clock")
+        head_wall_times = samples(head, "time_wall_clock")
+        base_times.extend(base_wall_times)
+        head_times.extend(head_wall_times)
         if name.startswith("online-"):
             base_cpus.extend(samples(base, "time_cpu"))
             head_cpus.extend(samples(head, "time_cpu"))
         if "pair_order" in data:
-            if len(data["pair_order"]) != len(runs_base) or len(runs_base) != len(runs_head):
+            pair_order = data["pair_order"]
+            if not len(pair_order) == len(base_wall_times) == len(head_wall_times):
                 raise ValueError(f"Mismatched pair counts in {path}")
-            changes_by_runner.append([h / b - 1 for b, h in zip(runs_base, runs_head, strict=True)])
+            pair_changes = [
+                head_time / base_time - 1
+                for base_time, head_time in zip(base_wall_times, head_wall_times)
+            ]
+            changes_by_runner.append(pair_changes)
 
     base_median, base_wall = wall_clock_stats(base_times)
     head_median, head_wall = wall_clock_stats(head_times)
@@ -72,8 +84,11 @@ def report_row(name: str, paths: list[Path]) -> str:
     if changes_by_runner:
         if len(changes_by_runner) != len(paths):
             raise ValueError("Repeated runner results must all be paired")
-        # With multiple runners, use one independent observation per runner.
-        changes = changes_by_runner[0] if len(paths) == 1 else list(map(median, changes_by_runner))
+        if len(changes_by_runner) == 1:
+            changes = changes_by_runner[0]
+        else:
+            # Use one independent observation per runner.
+            changes = [median(runner_changes) for runner_changes in changes_by_runner]
         change = percent(median(changes))
         interval = median_interval(changes)
         if interval is not None:
@@ -82,7 +97,9 @@ def report_row(name: str, paths: list[Path]) -> str:
         change = percent(head_median / base_median - 1) if base_median else "n/a"
 
     if failed_pairs:
-        change += f" ({len(base_times)}/{len(base_times) + failed_pairs} pairs)"
+        successful_pairs = len(base_times)
+        total_pairs = successful_pairs + failed_pairs
+        change += f" ({successful_pairs}/{total_pairs} pairs)"
 
     cpu = "—"
     if base_cpus:

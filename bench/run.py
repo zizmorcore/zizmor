@@ -34,11 +34,16 @@ def workload_args(name: str, directory: Path) -> tuple[str, ...]:
         archive = directory / "source.zip"
         url = f"https://github.com/{repository}/archive/{revision}.zip"
         subprocess.run(
-            ["curl", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--output", str(archive), url],
+            [
+                "curl", "--fail", "--silent", "--show-error", "--location",
+                "--retry", "3", "--output", str(archive), url,
+            ],
             check=True,
         )
         subprocess.run(["unzip", "-q", str(archive), "-d", str(directory)], check=True)
-        return ("--offline", *AUDIT_ARGS, str(directory / f"{repository.split('/')[1]}-{revision}"))
+        repo_name = repository.rsplit("/", 1)[1]
+        checkout = directory / f"{repo_name}-{revision}"
+        return ("--offline", *AUDIT_ARGS, str(checkout))
     if name.startswith("online-"):
         return (*AUDIT_ARGS, *args)
     return args
@@ -46,7 +51,11 @@ def workload_args(name: str, directory: Path) -> tuple[str, ...]:
 
 def quote_command(argv: list[str]) -> str:
     # Hyperfine parses argv in shell-free mode.
-    return " ".join('"' + arg.replace("\\", "\\\\").replace('"', '\\"') + '"' for arg in argv)
+    quoted = []
+    for argument in argv:
+        escaped = argument.replace("\\", "\\\\").replace('"', '\\"')
+        quoted.append(f'"{escaped}"')
+    return " ".join(quoted)
 
 
 def benchmark(
@@ -63,32 +72,48 @@ def benchmark(
     random.shuffle(pairs)
 
     command_lines = {name: quote_command(command) for name, command in commands.items()}
-    args = ["hyperfine", "--shell=none", "--runs", "1", "--export-json", str(raw_output)]
+    hyperfine = ["hyperfine", "--shell=none", "--runs", "1", "--export-json", str(raw_output)]
     if online:
-        args.append("--ignore-failure=1")
+        hyperfine.append("--ignore-failure=1")
     for pair in pairs:
         for side in pair:
-            args.extend(["--command-name", side, command_lines[side]])
-    subprocess.run(args, check=True)
+            hyperfine.extend(["--command-name", side, command_lines[side]])
+    subprocess.run(hyperfine, check=True)
 
-    samples = {side: [] for side in commands}
+    results = json.loads(raw_output.read_text(encoding="utf-8"))["results"]
+    return collect_results(pairs, command_lines, results)
+
+
+def collect_results(
+    pairs: list[tuple[str, str]], command_lines: dict[str, str], results: list[dict]
+) -> dict:
+    expected_count = 2 * len(pairs)
+    if len(results) != expected_count:
+        raise ValueError(f"Expected {expected_count} Hyperfine results, got {len(results)}")
+
+    samples = {side: [] for side in command_lines}
     pair_order = []
     failed_pairs = []
-    results = json.loads(raw_output.read_text(encoding="utf-8"))["results"]
-    for index, (pair, first, second) in enumerate(
-        zip(pairs, results[::2], results[1::2], strict=True), start=1
-    ):
+    remaining_results = iter(results)
+    for pair_number, pair in enumerate(pairs, start=1):
         measurements = {}
-        for side, result in zip(pair, (first, second)):
+        for side in pair:
+            result = next(remaining_results)
             if result["name"] != side:
                 raise ValueError(f"Expected Hyperfine result for {side}")
             [measurement] = result["measurements"]
             measurements[side] = measurement
-        exits = {side: measurement["exit_code"] for side, measurement in measurements.items()}
-        if any(exits.values()):
-            failed_pairs.append({"pair": index, "exit_codes": exits})
-            print(f"Discarding pair {index} (base exit {exits['base']}, head exit {exits['head']})", file=sys.stderr)
+
+        exit_codes = {side: sample["exit_code"] for side, sample in measurements.items()}
+        if any(exit_codes.values()):
+            failed_pairs.append({"pair": pair_number, "exit_codes": exit_codes})
+            print(
+                f"Discarding pair {pair_number} "
+                f"(base exit {exit_codes['base']}, head exit {exit_codes['head']})",
+                file=sys.stderr,
+            )
             continue
+
         pair_order.append(pair[0])
         for side, measurement in measurements.items():
             samples[side].append(measurement)
@@ -96,14 +121,15 @@ def benchmark(
     if not pair_order:
         raise SystemExit("No successful benchmark pairs")
 
-    return {
-        "pair_order": pair_order,
-        "failed_pairs": failed_pairs,
-        "results": [
-            {"name": side, "command": command_lines[side], "measurements": measurements}
-            for side, measurements in samples.items()
-        ],
-    }
+    grouped_results = []
+    for side, measurements in samples.items():
+        grouped_results.append({
+            "name": side,
+            "command": command_lines[side],
+            "measurements": measurements,
+        })
+
+    return {"pair_order": pair_order, "failed_pairs": failed_pairs, "results": grouped_results}
 
 
 def main() -> None:
@@ -119,7 +145,8 @@ def main() -> None:
     binaries = {}
     for side in ("base", "head"):
         variable = f"ZIZMOR_{side.upper()}"
-        if not (value := os.environ.get(variable)):
+        value = os.environ.get(variable)
+        if not value:
             parser.error(f"Set {variable} to a release binary")
         binary = Path(value).resolve()
         if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -133,6 +160,7 @@ def main() -> None:
     output = Path("target/bench")
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output) as staging:
+        staging_dir = Path(staging)
         for name in workloads:
             print(f"\nRunning {name}", file=sys.stderr)
             with TemporaryDirectory() as temporary:
@@ -140,10 +168,15 @@ def main() -> None:
                 flags = workload_args(name, directory)
                 commands = {side: [binary, *flags] for side, binary in binaries.items()}
                 results = benchmark(
-                    commands, args.runs, args.warmup, directory / "raw.json", online=name.startswith("online-")
+                    commands,
+                    args.runs,
+                    args.warmup,
+                    directory / "raw.json",
+                    online=name.startswith("online-"),
                 )
-                (Path(staging) / f"{name}.json").write_text(json.dumps(results) + "\n", encoding="utf-8")
-        for path in Path(staging).glob("*.json"):
+                result_file = staging_dir / f"{name}.json"
+                result_file.write_text(json.dumps(results) + "\n", encoding="utf-8")
+        for path in staging_dir.glob("*.json"):
             path.replace(output / path.name)
 
 
