@@ -55,7 +55,7 @@ pinact:
 
 .PHONY: bench
 bench:
-	uv run --locked --only-group bench bash bench/run.sh
+	uv run --locked --script bench/run.py
 
 .PHONY: generate-schema
 generate-schema:
