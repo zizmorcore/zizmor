@@ -5,6 +5,8 @@
 //! [semantic versioning](https://semver.org/), as GitHub Actions
 //! has no structured versioning scheme.
 
+use std::ops::{Bound, RangeBounds};
+
 use crate::{finding::location::Comment, utils::once::static_regex};
 
 static_regex!(
@@ -102,14 +104,90 @@ static_regex!(
     "#
 );
 
+/// An owned, comparable version number with major, minor, and patch components.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct VersionNumber(u64, u64, u64);
+
+/// The lower and upper bounds of an interval over an ordered version type.
+#[derive(Debug)]
+pub(crate) struct VersionRange<V> {
+    lower: Bound<V>,
+    upper: Bound<V>,
+}
+
+impl<V> VersionRange<V> {
+    /// Construct a version range from its lower and upper bounds.
+    ///
+    /// Note that the interval between the lower and upper bounds may be empty,
+    /// i.e. no version may satisfy the range.
+    pub(crate) fn new(lower: Bound<V>, upper: Bound<V>) -> Self {
+        Self { lower, upper }
+    }
+}
+
+impl<V> RangeBounds<V> for VersionRange<V> {
+    fn start_bound(&self) -> Bound<&V> {
+        self.lower.as_ref()
+    }
+
+    fn end_bound(&self) -> Bound<&V> {
+        self.upper.as_ref()
+    }
+}
+
+impl VersionRange<VersionNumber> {
+    /// Parse GitHub advisory range syntax for numeric versions.
+    ///
+    /// Returns `None` for unsupported or invalid syntax.
+    ///
+    /// See: <https://docs.github.com/en/code-security/tutorials/fix-reported-vulnerabilities/write-security-advisories#specifying-affected-versions-on-github>
+    pub(crate) fn parse_ghsa_range(range: &str) -> Option<Self> {
+        match range.split_once(", ") {
+            Some((lower, upper)) => {
+                let Self {
+                    lower,
+                    upper: Bound::Unbounded,
+                } = Self::parse_comparison(lower)?
+                else {
+                    return None;
+                };
+
+                let Self {
+                    lower: Bound::Unbounded,
+                    upper,
+                } = Self::parse_comparison(upper)?
+                else {
+                    return None;
+                };
+
+                Some(Self::new(lower, upper))
+            }
+
+            None => Self::parse_comparison(range),
+        }
+    }
+
+    fn parse_comparison(comparison: &str) -> Option<Self> {
+        let (op, version) = comparison.split_once(' ')?;
+        let version = Version::parse(version).ok()?.number();
+
+        Some(match op {
+            "=" => Self::new(Bound::Included(version), Bound::Included(version)),
+            ">" => Self::new(Bound::Excluded(version), Bound::Unbounded),
+            ">=" => Self::new(Bound::Included(version), Bound::Unbounded),
+            "<" => Self::new(Bound::Unbounded, Bound::Excluded(version)),
+            "<=" => Self::new(Bound::Unbounded, Bound::Included(version)),
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Eq)]
 pub(crate) struct Version<'a> {
     /// The raw version, exactly as it appears in its source.
     #[allow(dead_code)]
     raw: &'a str,
-    major: u64,
-    minor: u64,
-    patch: u64,
+    number: VersionNumber,
 }
 
 impl<'a> Version<'a> {
@@ -152,20 +230,23 @@ impl<'a> Version<'a> {
 
         Ok(Self {
             raw: s,
-            major,
-            minor,
-            patch,
+            number: VersionNumber(major, minor, patch),
         })
     }
 
     pub(crate) fn from_comment(comment: &Comment<'a>) -> Option<Self> {
         RawVersion::from_comment(comment).and_then(|rc| rc.as_version())
     }
+
+    /// Return the normalized version number for comparisons.
+    pub(crate) fn number(&self) -> VersionNumber {
+        self.number
+    }
 }
 
 impl Ord for Version<'_> {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.major, self.minor, self.patch).cmp(&(other.major, other.minor, other.patch))
+        self.number.cmp(&other.number)
     }
 }
 
@@ -177,15 +258,17 @@ impl PartialOrd for Version<'_> {
 
 impl PartialEq for Version<'_> {
     fn eq(&self, other: &Self) -> bool {
-        (self.major, self.minor, self.patch) == (other.major, other.minor, other.patch)
+        self.number == other.number
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ops::RangeBounds as _;
+
     use crate::models::version::{RATCHET_COMMENT_PATTERN, VERSION_COMMENT_PATTERN};
 
-    use super::Version;
+    use super::{Version, VersionNumber, VersionRange};
 
     #[test]
     fn test_version_comment_pattern() {
@@ -286,9 +369,10 @@ mod tests {
 
         for (input, exp_major, exp_minor, exp_patch) in cases {
             let version = Version::parse(input).unwrap();
-            assert_eq!(version.major, exp_major);
-            assert_eq!(version.minor, exp_minor);
-            assert_eq!(version.patch, exp_patch);
+            assert_eq!(
+                version.number(),
+                VersionNumber(exp_major, exp_minor, exp_patch)
+            );
             assert_eq!(version.raw, input);
         }
     }
@@ -301,6 +385,45 @@ mod tests {
 
         for input in cases {
             assert!(Version::parse(input).is_err(),);
+        }
+    }
+
+    #[test]
+    fn parse_ghsa_range_contains_numeric_version() {
+        let cases = [
+            ("= 1", "v1.0.0", true),
+            ("= 1", "v1.0.1", false),
+            ("< 2", "v0", true),
+            ("< 2", "v2", false),
+            ("<= 2", "v2", true),
+            ("> 2", "v2", false),
+            (">= 2", "v2", true),
+            (">= 4.0.0, < 4.1.3", "v4", true),
+            (">= 4.0.0, < 4.1.3", "v4.1.3", false),
+            (">= 2.0.0, <= 2.1.0", "v1.9.9", false),
+            (">= 2.0.0, <= 2.1.0", "v2.1", true),
+        ];
+
+        for (range, version, expected) in cases {
+            let bounds = VersionRange::parse_ghsa_range(range).expect("supported advisory range");
+            let number = Version::parse(version)
+                .expect("numeric test version")
+                .number();
+            assert_eq!(bounds.contains(&number), expected, "{version} in {range}");
+        }
+    }
+
+    #[test]
+    fn parse_ghsa_range_rejects_unsupported_syntax() {
+        for range in [
+            "",
+            "2.x",
+            "< 2.0.0-rc.1",
+            ">= 1, >= 2",
+            ">= 1, < 2, < 3",
+            "= 1, < 2",
+        ] {
+            assert!(VersionRange::parse_ghsa_range(range).is_none(), "{range}");
         }
     }
 

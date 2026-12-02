@@ -62,7 +62,7 @@ subfeature.workspace = true
 tar-codec.workspace = true
 terminal-link.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-std", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-std", "rt-multi-thread", "sync"] }
 tokio-util.workspace = true
 tower-lsp-server = { workspace = true, optional = true }
 tracing.workspace = true
