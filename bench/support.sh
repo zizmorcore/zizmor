@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
 
-# Quote argv for Hyperfine's shell-free command parser.
-benchmark_command() {
-    local arg
-    for arg in "$@"; do
-        arg=${arg//\\/\\\\}
-        arg=${arg//\"/\\\"}
-        printf '"%s" ' "$arg"
-    done
-}
-
 benchmark() (
     local base="${ZIZMOR_BASE:?Set ZIZMOR_BASE to a release binary}"
     local head="${ZIZMOR_HEAD:?Set ZIZMOR_HEAD to a release binary}"
@@ -24,14 +14,8 @@ benchmark() (
         fi
     done
 
-    local tmp
-    tmp=$(mktemp -d)
-    trap 'rm -rf -- "$tmp"' EXIT
-    hyperfine --shell=none --warmup "${BENCH_WARMUP:-2}" --runs "${BENCH_RUNS:-10}" \
-        --export-json "$tmp/results.json" \
-        --command-name base "$(benchmark_command "$base" "$@")" \
-        --command-name head "$(benchmark_command "$head" "$@")" >&2
-    cat "$tmp/results.json"
+    python3 "$(dirname -- "${BASH_SOURCE[0]}")/../support/bench-pairs.py" \
+        --warmup "${BENCH_WARMUP:-2}" --runs "${BENCH_RUNS:-10}" "$base" "$head" "$@"
 )
 
 benchmark_online() {

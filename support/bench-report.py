@@ -5,40 +5,87 @@
 # ///
 
 import argparse
+from collections import defaultdict
 import json
+from math import comb
 import os
 from pathlib import Path
-from statistics import quantiles
+from statistics import median, quantiles
 
 
 def milliseconds(seconds: float) -> str:
     return f"{seconds * 1000:.3f}".rstrip("0").rstrip(".")
 
 
-def wall_clock_stats(result: dict) -> tuple[float, str]:
-    samples = [run["time_wall_clock"]["value"] for run in result["measurements"]]
-    lower, median, upper = quantiles(samples, method="inclusive")
-    return median, f"{milliseconds(median)} [{milliseconds(lower)}–{milliseconds(upper)}]"
+def samples(result: dict, metric: str) -> list[float]:
+    return [run[metric]["value"] for run in result["measurements"]]
 
 
-def report_row(path: Path) -> str:
-    with path.open(encoding="utf-8") as source:
-        base, head = json.load(source)["results"]
-    base_median, base_wall = wall_clock_stats(base)
-    head_median, head_wall = wall_clock_stats(head)
+def wall_clock_stats(times: list[float]) -> tuple[float, str]:
+    lower, middle, upper = quantiles(times, method="inclusive") if len(times) > 1 else times * 3
+    return middle, f"{milliseconds(middle)} [{milliseconds(lower)}–{milliseconds(upper)}]"
 
-    change = "n/a"
-    if base_median != 0:
-        delta = round((head_median / base_median - 1) * 100, 1)
-        change = f"{delta:+g}%" if delta else "0%"
+def percent(change: float) -> str:
+    delta = round(change * 100, 1)
+    return f"{delta:+g}%" if delta else "0%"
+
+
+def median_interval(values: list[float]) -> tuple[float, float] | None:
+    """Return a distribution-free interval with at least 95% coverage."""
+    ordered = sorted(values)
+    count = len(ordered)
+    tail = 0
+    interval = None
+    # Order statistics give a two-sided interval via the exact binomial tail.
+    for rank in range(count // 2):
+        tail += comb(count, rank)
+        if 40 * tail > 2**count:
+            break
+        interval = ordered[rank], ordered[-rank - 1]
+    return interval
+
+
+def report_row(name: str, paths: list[Path]) -> str:
+    base_times, head_times = [], []
+    base_cpus, head_cpus = [], []
+    changes_by_runner = []
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        base, head = data["results"]
+        runs_base = samples(base, "time_wall_clock")
+        runs_head = samples(head, "time_wall_clock")
+        base_times.extend(runs_base)
+        head_times.extend(runs_head)
+        if name.startswith("online-"):
+            base_cpus.extend(samples(base, "time_cpu"))
+            head_cpus.extend(samples(head, "time_cpu"))
+        if "pair_order" in data:
+            if len(data["pair_order"]) != len(runs_base) or len(runs_base) != len(runs_head):
+                raise ValueError(f"Mismatched pair counts in {path}")
+            changes_by_runner.append([h / b - 1 for b, h in zip(runs_base, runs_head, strict=True)])
+
+    base_median, base_wall = wall_clock_stats(base_times)
+    head_median, head_wall = wall_clock_stats(head_times)
+    confidence = "—"
+    if changes_by_runner:
+        if len(changes_by_runner) != len(paths):
+            raise ValueError("Repeated runner results must all be paired")
+        # With multiple runners, use one independent observation per runner.
+        changes = changes_by_runner[0] if len(paths) == 1 else list(map(median, changes_by_runner))
+        change = percent(median(changes))
+        interval = median_interval(changes)
+        if interval is not None:
+            confidence = f"[{percent(interval[0])}, {percent(interval[1])}]"
+    else:
+        change = percent(head_median / base_median - 1) if base_median else "n/a"
 
     cpu = "—"
-    if path.stem.startswith("online-"):
-        base_cpu = milliseconds(base["summary"]["time_cpu"]["median"])
-        head_cpu = milliseconds(head["summary"]["time_cpu"]["median"])
+    if base_cpus:
+        base_cpu = milliseconds(median(base_cpus))
+        head_cpu = milliseconds(median(head_cpus))
         cpu = f"{base_cpu} → {head_cpu}"
 
-    return f"| {path.stem} | {base_wall} | {head_wall} | {change} | {cpu} |"
+    return f"| {name} | {base_wall} | {head_wall} | {change} | {confidence} | {cpu} |"
 
 
 def github_header() -> str:
@@ -66,17 +113,20 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rows = []
+    benchmarks = defaultdict(list)
     for path in args.results:
+        benchmarks[path.stem].append(path)
+    rows = []
+    for name, paths in benchmarks.items():
         try:
-            rows.append(report_row(path))
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            parser.exit(1, f"{path}: {error}\n")
+            rows.append(report_row(name, paths))
+        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError) as error:
+            parser.exit(1, f"{name}: {error}\n")
 
     if args.github:
         print(github_header())
-    print("| Benchmark | Base wall (ms) | Head wall (ms) | Change | CPU (ms) |")
-    print("| --- | ---: | ---: | ---: | ---: |")
+    print("| Benchmark | Base wall (ms) | Head wall (ms) | Change | 95% CI | CPU (ms) |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: |")
     print("\n".join(rows))
 
 
