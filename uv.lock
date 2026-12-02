@@ -3,19 +3,6 @@ revision = 5
 requires-python = ">=3.11"
 
 [[package]]
-name = "astral-dev-toolchain-hyperfine"
-version = "2.0.0"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/84/3b/25e80ed9a04eae4c9ac5d1b9dcedcb96a8ec3478aeca7506945bb3eb3bcc/astral_dev_toolchain_hyperfine-2.0.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:4fd3f4cff5e9413275bdde45d29cc1081c4ee260f293fa4b893887e53dbf6b28", size = 655687, upload-time = "2026-10-08T08:10:08.235Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/28/8152c563ddcd8a631541b43951fab09fc116a541c3e1264acbfbf5129af9/astral_dev_toolchain_hyperfine-2.0.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:8f24a90d6df228b7052af92591af84d381f50f17b49b5a738b281d4ee5f603f1", size = 617771, upload-time = "2026-10-08T08:10:09.895Z" },
-    { url = "https://files.pythonhosted.org/packages/d1/9d/71cb2a4efece9a45a75f25dd86d031b0f0fddf9b7627bd916912dae10f42/astral_dev_toolchain_hyperfine-2.0.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:bd976277bb45cf9395e54fdf2b5569ded300188324bc898679514cc5b4f7a988", size = 656479, upload-time = "2026-10-08T08:10:11.477Z" },
-    { url = "https://files.pythonhosted.org/packages/50/5e/b1318e8fd7b66d5c47ca79cf4b9ea9e24e135f6c03dd4387c3e65ee5dbc9/astral_dev_toolchain_hyperfine-2.0.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ca06019e2064799b1c69f756ec2666d63a3e3a5f6c1277c29097f508a74d2eed", size = 700573, upload-time = "2026-10-08T08:10:13.062Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/5f/163ad1062456a66821b10e5507a5c2e7bc46a22d6da9311b25b648d904c5/astral_dev_toolchain_hyperfine-2.0.0-py3-none-win_amd64.whl", hash = "sha256:b9e5af78f045aa6e73a1a1cec2cc681c28531b56e4b4e90ada6ff124a23b207b", size = 646496, upload-time = "2026-10-08T08:10:14.509Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/24/dfb55c4cec42e777ba1327cfecffdf09cf1da245735a5ee8f0e933d8428d/astral_dev_toolchain_hyperfine-2.0.0-py3-none-win_arm64.whl", hash = "sha256:77db7b13877b8d3820a32c71bcca56e4068ba11f820ab99caa8ae84ac838dfd8", size = 603453, upload-time = "2026-10-08T08:10:16.179Z" },
-]
-
-[[package]]
 name = "click"
 version = "8.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -312,9 +299,6 @@ name = "zizmor"
 source = { editable = "." }
 
 [package.dev-dependencies]
-bench = [
-    { name = "astral-dev-toolchain-hyperfine" },
-]
 docs = [
     { name = "zensical" },
 ]
@@ -322,5 +306,4 @@ docs = [
 [package.metadata]
 
 [package.metadata.requires-dev]
-bench = [{ name = "astral-dev-toolchain-hyperfine", specifier = "==2.0.0" }]
 docs = [{ name = "zensical" }]
