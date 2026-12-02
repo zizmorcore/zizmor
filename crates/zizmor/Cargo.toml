@@ -30,13 +30,13 @@ tty-tests = []
 annotate-snippets.workspace = true
 anstream.workspace = true
 anyhow.workspace = true
+async-compression.workspace = true
 async-trait.workspace = true
 camino = { workspace = true, features = ["serde1"] }
 clap = { workspace = true, features = ["derive", "env"] }
 clap_complete.workspace = true
 clap_complete_nushell.workspace = true
 clap-verbosity-flag = { workspace = true, features = ["tracing"] }
-flate2.workspace = true
 fst.workspace = true
 futures.workspace = true
 github-actions-expressions.workspace = true
@@ -53,16 +53,17 @@ line-index.workspace = true
 owo-colors.workspace = true
 pre-commit-models.workspace = true
 regex.workspace = true
-reqwest = { workspace = true, features = ["json", "query", "rustls"] }
+reqwest = { workspace = true, features = ["json", "query", "rustls", "stream"] }
 reqwest-middleware = { workspace = true, features = ["json", "query"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 subfeature.workspace = true
-tar.workspace = true
+tar-codec.workspace = true
 terminal-link.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-std", "rt-multi-thread"] }
+tokio-util.workspace = true
 tower-lsp-server = { workspace = true, optional = true }
 tracing.workspace = true
 tracing-indicatif.workspace = true

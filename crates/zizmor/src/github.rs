@@ -6,15 +6,14 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt::Display,
-    io::Read as _,
-    ops::Deref as _,
+    io,
     str::FromStr,
     sync::Arc,
 };
 
+use async_compression::tokio::bufread::GzipDecoder;
 use camino::Utf8Path;
-use flate2::read::GzDecoder;
-use futures::{StreamExt as _, stream};
+use futures::{StreamExt as _, TryStreamExt as _, stream};
 use http_cache_reqwest::{
     Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
     MokaManager,
@@ -27,8 +26,9 @@ use reqwest::{
 };
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
 use serde::{Deserialize, de::DeserializeOwned};
-use tar::Archive;
+use tar_codec::{Archive as _, Member, MemberPayload as _, TarArchive};
 use thiserror::Error;
+use tokio_util::io::StreamReader;
 use tracing::instrument;
 
 use crate::{
@@ -1029,12 +1029,11 @@ impl Client {
         );
         tracing::debug!("fetching repo: {url}");
 
-        // TODO: Could probably make this slightly faster by
-        // streaming asynchronously into the decompression,
-        // probably with the async-compression crate.
         let resp = self
             .api_client
             .get(&url)
+            // The cache middleware buffers the full response when caching is enabled.
+            .with_extension(CacheMode::NoStore)
             .send()
             .await
             .map_err(ClientError::from)?
@@ -1049,30 +1048,26 @@ impl Client {
             return Err(CollectionError::AmbiguousRemoteRef { slug: slug.clone() });
         }
 
-        let contents = resp.bytes().await.map_err(ClientError::from)?;
-        let tar = GzDecoder::new(contents.deref());
-
-        let mut archive = Archive::new(tar);
-        for entry in archive.entries()? {
-            let mut entry = entry?;
-
-            if !entry.header().entry_type().is_file() {
+        let reader = StreamReader::new(resp.bytes_stream().map_err(io::Error::other));
+        let mut members = TarArchive::new(GzipDecoder::new(reader)).members();
+        let mut chunk = Vec::new();
+        while let Some(member) = members.next().await? {
+            let Member::File {
+                metadata,
+                mut payload,
+                ..
+            } = member
+            else {
                 continue;
-            }
+            };
 
             // GitHub's tarballs contain entries that are prefixed with
             // `{owner}-{repo}-{ref}`, where `{ref}` has been concretized
             // into a short hash. We strip this out to ensure that our
             // paths look like normal paths.
-            let entry_path = entry.path()?;
-            let file_path: &Utf8Path = {
-                let mut components = entry_path.components();
-                components.next();
-                components
-                    .as_path()
-                    .try_into()
-                    .map_err(|e| CollectionError::InvalidPath(e, entry_path.clone().into_owned()))?
-            };
+            let mut components = Utf8Path::new(&metadata.path).components();
+            components.next();
+            let file_path = components.as_path();
 
             let Some(kind) = InputKind::from_path(CollectionContext::repository_root(file_path))
                 .filter(|kind| options.mode_set.collects(*kind))
@@ -1081,8 +1076,12 @@ impl Client {
             };
 
             let key = InputKey::remote(slug, file_path.to_string());
-            let mut contents = String::with_capacity(entry.size() as usize);
-            entry.read_to_string(&mut contents)?;
+            let mut contents = Vec::new();
+            while payload.next_chunk(&mut chunk, 64 * 1024).await? {
+                contents.extend_from_slice(&chunk);
+            }
+            let contents = String::from_utf8(contents)
+                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
             group.register(kind, contents, key, options.strict)?;
         }
 
