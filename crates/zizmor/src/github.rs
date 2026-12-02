@@ -1048,12 +1048,15 @@ impl Client {
             return Err(CollectionError::AmbiguousRemoteRef { slug: slug.clone() });
         }
 
+        const CHUNK_SIZE: usize = 64 * 1024;
+
         let reader = StreamReader::new(resp.bytes_stream().map_err(io::Error::other));
         let mut members = TarArchive::new(GzipDecoder::new(reader)).members();
         let mut chunk = Vec::new();
         while let Some(member) = members.next().await? {
             let Member::File {
                 metadata,
+                size,
                 mut payload,
                 ..
             } = member
@@ -1076,8 +1079,9 @@ impl Client {
             };
 
             let key = InputKey::remote(slug, file_path.to_string());
-            let mut contents = Vec::new();
-            while payload.next_chunk(&mut chunk, 64 * 1024).await? {
+            // Limit the initial allocation based on the archive's declared size.
+            let mut contents = Vec::with_capacity(size.min(CHUNK_SIZE as u64) as usize);
+            while payload.next_chunk(&mut chunk, CHUNK_SIZE).await? {
                 contents.extend_from_slice(&chunk);
             }
             let contents = String::from_utf8(contents)
