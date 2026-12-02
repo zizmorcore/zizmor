@@ -12,6 +12,9 @@
 #![deny(missing_docs)]
 #![allow(clippy::redundant_field_names)]
 
+/// Source queries backed by `astral-yaml`.
+pub mod document;
+
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap},
