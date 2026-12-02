@@ -239,27 +239,6 @@ GH_TOKEN="$(gh auth token)" \
   uv run --locked --only-group bench -- bench/online-gha-hazmat-da3c3cd.sh
 ```
 
-### Replaying a tarball
-
-The standalone release benchmark in `bench/archive-replay` feeds a local
-gzip tarball at a fixed rate. It measures gzip decoding and tar traversal
-for both buffered and streamed bodies. It records when the last chunk
-arrives and when traversal completes.
-
-```bash
-mkdir -p target
-curl --fail --location --output target/cpython.tar.gz \
-  https://codeload.github.com/python/cpython/tar.gz/48f88310044c6ef877f3b0761cf7afece2f8fb3a
-BENCH_TARBALL=target/cpython.tar.gz BENCH_OUTPUT=target/archive-replay.json \
-  BENCH_MIB_PER_SECOND=20 \
-  cargo run --release --locked --manifest-path bench/archive-replay/Cargo.toml \
-  --target-dir target/archive-replay-build
-python3 support/bench-report.py target/archive-replay.json
-```
-
-The report's base is the buffered case and its head is the streamed case.
-`BENCH_RUNS` and `BENCH_WARMUP` also apply to the replay.
-
 ### Adding new benchmarks
 
 Add an executable Bash script named `basic-*.sh`, `offline-*.sh`, or
