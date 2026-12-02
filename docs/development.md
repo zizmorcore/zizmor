@@ -194,7 +194,7 @@ See [insta's documentation] for more details.
 
 ## Benchmarking
 
-The scripts in `bench/` compare two release binaries with
+`bench/run.py` compares two release binaries with
 [Hyperfine](https://github.com/sharkdp/hyperfine).
 
 Add the `run-benchmarks` label to a PR to build and benchmark its base and head
@@ -217,22 +217,18 @@ GH_TOKEN="$(gh auth token)" \
 The suite writes one JSON file per workload to `target/bench/`. Generate a
 Markdown table with `uv run support/bench-report.py target/bench/*.json`.
 
-Run a single workload with `uv` to put Hyperfine on `PATH`. The benchmark script
-writes JSON to stdout and progress to stderr.
+Run a single workload with `--only`.
 
 ```bash
 GH_TOKEN="$(gh auth token)" \
   ZIZMOR_BASE=/path/to/base/target/release/zizmor \
   ZIZMOR_HEAD=/path/to/head/target/release/zizmor \
-  uv run --locked --only-group bench -- bench/online-gha-hazmat-da3c3cd.sh
+  uv run --locked --script bench/run.py --only online-gha-hazmat-da3c3cd
 ```
 
 ### Adding new benchmarks
 
-Add an executable Bash script named `basic-*.sh`, `offline-*.sh`, or
-`online-*.sh` to `bench/`. Source `bench/support.sh` and use its helpers to
-run the same arguments against both binaries. The suite discovers scripts
-with these prefixes automatically.
+Add the workload to `WORKLOADS` in `bench/run.py`.
 
 ## Building the website
 
