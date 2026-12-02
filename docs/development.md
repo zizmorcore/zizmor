@@ -194,35 +194,45 @@ See [insta's documentation] for more details.
 
 ## Benchmarking
 
-`zizmor` currently uses [pytest-codspeed](https://github.com/CodSpeedHQ/pytest-codspeed)
-for command-line benchmarking.
+The scripts in `bench/` compare two release binaries with
+[Hyperfine](https://github.com/sharkdp/hyperfine).
 
-Benchmarks are stored in the top-level `bench/` directory, and can be
-run locally with:
+Add the `run-benchmarks` label to a PR to build and benchmark its base and head
+commits. New commits trigger another run while the label is present. The workflow
+publishes a results table in the job summary and uploads the raw JSON as an
+artifact. For PRs from branches in the same repository, each successful run also
+posts the table as a PR comment.
+
+To run the suite locally, build each revision with
+`cargo build --release --locked -p zizmor` in its own checkout and provide
+the two binaries. The online benchmarks require a GitHub token.
 
 ```bash
-# run all offline benchmarks
-cargo build --release
-make bench
+GH_TOKEN="$(gh auth token)" \
+  ZIZMOR_BASE=/path/to/base/target/release/zizmor \
+  ZIZMOR_HEAD=/path/to/head/target/release/zizmor \
+  make bench
 ```
 
-We currently run offline benchmarks in the CI and report their results
-to [CodSpeed](https://codspeed.io). See
-[our project page](https://codspeed.io/zizmorcore/zizmor)
-on CodSpeed for results and trends.
+The suite writes one JSON file per workload to `target/bench/`. Generate a
+Markdown table with `uv run support/bench-report.py target/bench/*.json`.
 
-There are also online benchmarks, but these don't get run automatically.
-To run them, you can set `GH_TOKEN`:
+Run a single workload with `uv` to put Hyperfine on `PATH`. The benchmark script
+writes JSON to stdout and progress to stderr.
 
 ```bash
-GH_TOKEN=$(gh auth token) make bench
+GH_TOKEN="$(gh auth token)" \
+  ZIZMOR_BASE=/path/to/base/target/release/zizmor \
+  ZIZMOR_HEAD=/path/to/head/target/release/zizmor \
+  uv run --locked --only-group bench -- bench/online-gha-hazmat-da3c3cd.sh
 ```
 
 ### Adding new benchmarks
 
-Benchmarks are currently written as pytest functions.
-
-Take a look at `bench/test_*.py` for existing benchmarks.
+Add an executable Bash script named `basic-*.sh`, `offline-*.sh`, or
+`online-*.sh` to `bench/`. Source `bench/support.sh` and use its helpers to
+run the same arguments against both binaries. The suite discovers scripts
+with these prefixes automatically.
 
 ## Building the website
 

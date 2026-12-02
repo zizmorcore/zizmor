@@ -4,9 +4,10 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/benchmark.yml':
+        - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.0'
-        - 'codspeedhq/action@v5.8.0'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
@@ -52,9 +53,9 @@ dependencies:
         commit: 'sha1-1e69f48acb82d1966a394da916b4c1698aa569d6'
         owner_id: 44036562
         repo_id: 760701061
-    'actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7':
-        ref: 'v5.0.4'
-        commit: 'sha1-668228422ae6a00e4ad889ee87cd7109ec5666a7'
+    'actions/cache@v6.1.0':
+        ref: 'v6.1.0'
+        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         owner_id: 44036562
         repo_id: 215566462
     'actions/checkout@v7.0.1':
@@ -77,11 +78,6 @@ dependencies:
         commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
         owner_id: 44036562
         repo_id: 192626254
-    'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd':
-        ref: 'v8.0.0'
-        commit: 'sha1-ed597411d8f924073f98dfc5c65a23a2325f34cd'
-        owner_id: 44036562
-        repo_id: 205262760
     'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f':
         ref: 'v7.0.0'
         commit: 'sha1-bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
@@ -104,14 +100,6 @@ dependencies:
         commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
         owner_id: 115962839
         repo_id: 846733598
-    'codspeedhq/action@v5.8.0':
-        ref: 'v5.8.0'
-        commit: 'sha1-b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c'
-        owner_id: 116658140
-        repo_id: 561699778
-        uses:
-            - 'actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7'
-            - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
     'github/codeql-action@33d7b85da1a04171e211befe2c739303b9a4c066':
         ref: 'v4.39.3'
         commit: 'sha1-33d7b85da1a04171e211befe2c739303b9a4c066'
