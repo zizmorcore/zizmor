@@ -28,6 +28,7 @@ use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
 use serde::{Deserialize, de::DeserializeOwned};
 use tar_codec::{Archive as _, Member, MemberPayload as _, TarArchive};
 use thiserror::Error;
+use tokio::io::AsyncBufRead;
 use tokio_util::io::StreamReader;
 use tracing::instrument;
 
@@ -40,6 +41,8 @@ use crate::{
     utils::ZIZMOR_AGENT,
 };
 
+#[cfg(test)]
+mod archive_replay;
 mod lineref;
 mod pktline;
 
@@ -1048,9 +1051,19 @@ impl Client {
             return Err(CollectionError::AmbiguousRemoteRef { slug: slug.clone() });
         }
 
+        let reader = StreamReader::new(resp.bytes_stream().map_err(io::Error::other));
+        Self::collect_archive(reader, slug, options, group).await
+    }
+
+    /// Decode the gzip-compressed response body and register auditable archive members.
+    async fn collect_archive(
+        reader: impl AsyncBufRead + Unpin,
+        slug: &InputSlug,
+        options: &CollectionOptions,
+        group: &mut InputGroup,
+    ) -> Result<(), CollectionError> {
         const CHUNK_SIZE: usize = 64 * 1024;
 
-        let reader = StreamReader::new(resp.bytes_stream().map_err(io::Error::other));
         let mut members = TarArchive::new(GzipDecoder::new(reader)).members();
         let mut chunk = Vec::new();
         while let Some(member) = members.next().await? {
