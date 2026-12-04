@@ -35,7 +35,10 @@ impl UnpinnedUses {
     ) -> Option<Fix<'doc>> {
         let client = self.client.as_ref()?;
         let slug = repo.slug()?;
-        let git_ref = repo.git_ref();
+
+        let Some(git_ref) = repo.r#ref() else {
+            return None;
+        };
 
         // Only attempt a fix if the git ref _looks_ like it might be a
         // version, e.g. `@v1`, `@1.2.3`, etc. Technically we can hash-pin
@@ -43,12 +46,12 @@ impl UnpinnedUses {
         // like `@main`, `@stable`, etc. because other tools like Dependabot
         // and pinact don't handle those gracefully.
         // The user can always pin manually if they so desire.
-        if Version::parse(git_ref).is_err() {
+        if Version::parse(&git_ref).is_err() {
             tracing::debug!("not proposing an auto-fix for a non-version ref: {repo:?}");
             return None;
         }
 
-        let resolved = match client.lookup_ref(&slug, git_ref).await {
+        let resolved = match client.lookup_ref(&slug, &git_ref).await {
             Ok(Some(resolved)) => resolved,
             Ok(None) => {
                 tracing::warn!("no commit matching {repo:?}");
@@ -66,13 +69,13 @@ impl UnpinnedUses {
         // version avoids any later `ref-version-mismatch` findings when the
         // major tag is mutated by the upstream.
         let longest_tag = match client
-            .longest_tag_for_commit(&slug, repo.subpath(), commit)
+            .longest_tag_for_oid(&slug, repo.subpath(), commit)
             .await
         {
             Ok(Some(tag)) => tag.name,
             // Our original tag -> commit lookup succeeded, but this reverse lookup
             // failed, which makes no sense. Just fall back to what we know.
-            _ => git_ref.to_owned(),
+            _ => git_ref.to_string(),
         };
 
         let (field, title, replacement, comment) = match repo {
@@ -91,7 +94,7 @@ impl UnpinnedUses {
             RepoRef::Url { .. } | RepoRef::Scp { .. } => (
                 "rev",
                 format!("pin {slug} to {commit}"),
-                commit.to_owned(),
+                commit.as_str().to_owned(),
                 format!("# frozen: {longest_tag}"),
             ),
         };
@@ -117,7 +120,7 @@ impl UnpinnedUses {
     }
 
     fn pinning_annotation(repo: &RepoRef<'_>, config: &Config) -> Option<String> {
-        if repo.ref_is_commit() {
+        if repo.rev_is_oid() {
             return None;
         }
 

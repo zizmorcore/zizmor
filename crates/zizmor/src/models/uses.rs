@@ -10,7 +10,10 @@ use github_actions_models::common::RepositoryUses;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::models::repo_ref::{RepoRef, Slug};
+use crate::{
+    git::GitOid,
+    models::repo_ref::{RepoRef, Slug},
+};
 
 /// Matches all variants of [`RepositoryUsesPattern`] except `*`.
 ///
@@ -254,10 +257,10 @@ pub(crate) trait RepositoryUsesExt {
     fn ref_is_commit(&self) -> bool;
 
     /// See [`RepoRef::commit_ref`].
-    fn commit_ref(&self) -> Option<&str>;
+    fn oid(&self) -> Option<GitOid>;
 
     /// See [`RepoRef::symbolic_ref`].
-    fn symbolic_ref(&self) -> Option<&str>;
+    fn r#ref(&self) -> Option<Box<str>>;
 }
 
 impl RepositoryUsesExt for RepositoryUses {
@@ -266,15 +269,15 @@ impl RepositoryUsesExt for RepositoryUses {
     }
 
     fn ref_is_commit(&self) -> bool {
-        RepoRef::from(self).ref_is_commit()
+        RepoRef::from(self).rev_is_oid()
     }
 
-    fn commit_ref(&self) -> Option<&str> {
-        RepoRef::from(self).commit_ref()
+    fn oid(&self) -> Option<GitOid> {
+        RepoRef::from(self).oid()
     }
 
-    fn symbolic_ref(&self) -> Option<&str> {
-        RepoRef::from(self).symbolic_ref()
+    fn r#ref(&self) -> Option<Box<str>> {
+        RepoRef::from(self).r#ref()
     }
 }
 

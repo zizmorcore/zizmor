@@ -35,6 +35,7 @@ use tracing::instrument;
 
 use crate::{
     CollectionOptions,
+    git::GitOid,
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -310,7 +311,7 @@ impl<T: CacheManager> reqwest_middleware::Middleware for ChainedCache<T> {
 #[derive(Clone)]
 struct RemoteHead {
     name: String,
-    oid: String,
+    oid: GitOid,
 }
 
 /// A branch ("head") or tag reference.
@@ -334,7 +335,7 @@ impl Ref {
         }
     }
 
-    pub(crate) fn commit(&self) -> &str {
+    pub(crate) fn commit(&self) -> &GitOid {
         match self {
             Self::Branch(branch) => &branch.commit.sha,
             Self::Tag(tag) => &tag.commit.sha,
@@ -538,10 +539,7 @@ impl Client {
                     // gives us the commit ID for annotated tags.
                     remote_refs.push(RemoteHead {
                         name: line_ref.ref_name.to_string(),
-                        oid: line_ref
-                            .peeled_obj_id
-                            .unwrap_or(line_ref.obj_id)
-                            .to_string(),
+                        oid: line_ref.peeled_obj_id.unwrap_or(line_ref.obj_id),
                     });
                 }
 
@@ -559,13 +557,11 @@ impl Client {
         self.list_refs(slug)
             .await
             .map(|v| {
-                v.iter()
+                v.into_iter()
                     .filter_map(|r| {
                         r.name.strip_prefix("refs/heads/").map(|name| Branch {
                             name: name.to_string(),
-                            commit: Commit {
-                                sha: r.oid.to_string(),
-                            },
+                            commit: Commit { sha: r.oid },
                         })
                     })
                     .collect()
@@ -587,13 +583,11 @@ impl Client {
             .await
             .map(|v| {
                 let mut tags: Vec<_> = v
-                    .iter()
+                    .into_iter()
                     .filter_map(|r| {
                         r.name.strip_prefix("refs/tags/").map(|name| Tag {
                             name: name.to_string(),
-                            commit: Commit {
-                                sha: r.oid.to_string(),
-                            },
+                            commit: Commit { sha: r.oid },
                         })
                     })
                     .collect();
@@ -692,8 +686,8 @@ impl Client {
     pub(crate) async fn tag_sha_to_commit_sha(
         &self,
         slug: &Slug<'_>,
-        maybe_tag_sha: &str,
-    ) -> Result<Option<String>, ClientError> {
+        maybe_tag_sha: &GitOid,
+    ) -> Result<Option<GitOid>, ClientError> {
         #[derive(Deserialize)]
         struct TagLookup {
             /// The object the tag refers to.
@@ -704,7 +698,7 @@ impl Client {
 
         #[derive(Deserialize)]
         struct TagReferent {
-            sha: String,
+            sha: GitOid,
             r#type: ReferentType,
         }
 
@@ -717,7 +711,7 @@ impl Client {
             Tag,
         }
 
-        let mut next_tag_sha = maybe_tag_sha.to_string();
+        let mut next_tag_sha = maybe_tag_sha.clone();
         loop {
             let url = format!(
                 "{api_base}/repos/{slug}/git/tags/{tag_sha}",
@@ -752,17 +746,17 @@ impl Client {
     }
 
     #[instrument(skip(self))]
-    pub(crate) async fn longest_tag_for_commit(
+    pub(crate) async fn longest_tag_for_oid(
         &self,
         slug: &Slug<'_>,
         subpath: Option<&str>,
-        commit: &str,
+        oid: &GitOid,
     ) -> Result<Option<Tag>, ClientError> {
         // This was once slow, but is now fast (enough) since we use
         // a raw Git `ls-refs` under the hood.
         let tags = self.list_tags(slug).await?;
 
-        Ok(best_tag_for_commit(tags, subpath, commit))
+        Ok(best_tag_for_oid(tags, subpath, oid))
     }
 
     #[instrument(skip(self))]
@@ -1230,7 +1224,7 @@ pub(crate) struct Tag {
 ///
 /// Put together, we prefer the longest tag that has a matching prefix,
 /// followed by a tag that has a matching prefix, followed by any longest tag.
-fn best_tag_for_commit(tags: Vec<Tag>, subpath: Option<&str>, commit: &str) -> Option<Tag> {
+fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &GitOid) -> Option<Tag> {
     // Heuristic: `owner/repo/stash/save` might be released as either `save/vX.Y.Z`
     // or `stash/save/vX.Y.Z`.
     let preferred_prefixes = subpath.map(|subpath| {
@@ -1239,7 +1233,7 @@ fn best_tag_for_commit(tags: Vec<Tag>, subpath: Option<&str>, commit: &str) -> O
     });
 
     tags.into_iter()
-        .filter(|tag| tag.commit.sha == commit)
+        .filter(|tag| tag.commit.sha == *oid)
         .max_by_key(|tag| {
             let is_preferred = match preferred_prefixes.as_ref() {
                 Some(prefixes) => prefixes.iter().any(|prefix| {
@@ -1262,7 +1256,7 @@ fn best_tag_for_commit(tags: Vec<Tag>, subpath: Option<&str>, commit: &str) -> O
 /// This model is intentionally incomplete.
 #[derive(Clone)]
 pub(crate) struct Commit {
-    pub(crate) sha: String,
+    pub(crate) sha: GitOid,
 }
 
 /// The response structure from GitHub's undocumented `branch_commits` API.
@@ -1367,30 +1361,38 @@ impl VulnerablePackage {
 #[cfg(test)]
 mod tests {
     use crate::{
-        github::{Client, Commit, GitHubHost, GitHubToken, Tag, best_tag_for_commit},
+        git::GitOid,
+        github::{Client, Commit, GitHubHost, GitHubToken, Tag, best_tag_for_oid},
         models::repo_ref::Slug,
     };
 
     #[test]
     fn test_best_tag_for_commit() {
-        fn tags(names: &[(&str, &str)]) -> Vec<Tag> {
+        fn tags(names: &[(&str, &GitOid)]) -> Vec<Tag> {
             names
                 .iter()
                 .map(|(name, sha)| Tag {
                     name: (*name).into(),
-                    commit: Commit { sha: (*sha).into() },
+                    commit: Commit {
+                        sha: (*sha).clone(),
+                    },
                 })
                 .collect()
         }
+
+        let foo_oid = GitOid::parse("f1d2d2f924e986ac86fdf7b36c94bcdf32beec15").unwrap();
+        let bar_oid = GitOid::parse("e242ed3bffccdf271b7fbaf34ed72d089537b42f").unwrap();
+        let baz_oid = GitOid::parse("6eadeac2dade6347e87c0d24fd455feffa7069f0").unwrap();
+
         // A monorepo of actions, where every action is tagged under its own prefix
         // and all of them happen to share a commit.
         let monorepo = [
-            ("allowlist-check/v1", "abcd"),
-            ("allowlist-check/v1.0.0", "abcd"),
-            ("restore/v1", "abcd"),
-            ("restore/v1.0.0", "abcd"),
-            ("save/v1", "abcd"),
-            ("save/v1.0.0", "abcd"),
+            ("allowlist-check/v1", &foo_oid),
+            ("allowlist-check/v1.0.0", &foo_oid),
+            ("restore/v1", &foo_oid),
+            ("restore/v1.0.0", &foo_oid),
+            ("save/v1", &foo_oid),
+            ("save/v1.0.0", &foo_oid),
         ];
 
         for (subpath, expected) in [
@@ -1402,7 +1404,7 @@ mod tests {
             (Some("allowlist-check"), "allowlist-check/v1.0.0"),
         ] {
             assert_eq!(
-                best_tag_for_commit(tags(&monorepo), subpath, "abcd")
+                best_tag_for_oid(tags(&monorepo), subpath, &foo_oid)
                     .unwrap()
                     .name,
                 expected
@@ -1411,38 +1413,34 @@ mod tests {
 
         // Nothing names this action, so a sibling is better than no suggestion at all.
         assert_eq!(
-            best_tag_for_commit(tags(&monorepo), Some("pelican"), "abcd")
+            best_tag_for_oid(tags(&monorepo), Some("pelican"), &foo_oid)
                 .unwrap()
                 .name,
             "allowlist-check/v1.0.0"
         );
 
         // Ordinary repositories are unaffected: longest tag at the commit still wins.
-        let plain = [("v1", "abcd"), ("v1.2.3", "abcd"), ("v2.0.0", "beef")];
+        let plain = [("v1", &foo_oid), ("v1.2.3", &foo_oid), ("v2.0.0", &bar_oid)];
         assert_eq!(
-            best_tag_for_commit(tags(&plain), None, "abcd")
-                .unwrap()
-                .name,
+            best_tag_for_oid(tags(&plain), None, &foo_oid).unwrap().name,
             "v1.2.3"
         );
         assert_eq!(
-            best_tag_for_commit(tags(&plain), Some("sub"), "abcd")
+            best_tag_for_oid(tags(&plain), Some("sub"), &foo_oid)
                 .unwrap()
                 .name,
             "v1.2.3"
         );
 
         // A root action prefers an unprefixed tag over a subdirectory action's.
-        let mixed = [("v1.0.0", "abcd"), ("some-action/v1.0.0", "abcd")];
+        let mixed = [("v1.0.0", &foo_oid), ("some-action/v1.0.0", &foo_oid)];
         assert_eq!(
-            best_tag_for_commit(tags(&mixed), None, "abcd")
-                .unwrap()
-                .name,
+            best_tag_for_oid(tags(&mixed), None, &foo_oid).unwrap().name,
             "v1.0.0"
         );
 
         // Tags on other commits are never considered.
-        assert!(best_tag_for_commit(tags(&plain), None, "dead").is_none());
+        assert!(best_tag_for_oid(tags(&plain), None, &baz_oid).is_none());
     }
 
     #[test]
@@ -1516,7 +1514,10 @@ mod tests {
         // commit SHA, so we get `Ok(None)`.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(&slug, "3fdd4fca8fc76b254cefefca92381c41b28d1f0d")
+                .tag_sha_to_commit_sha(
+                    &slug,
+                    &GitOid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
+                )
                 .await
                 .unwrap(),
             None
@@ -1526,10 +1527,15 @@ mod tests {
         // at commit 3fdd4fca8fc76b254cefefca92381c41b28d1f0d.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(&slug, "06f9d47abf340b709b412900a7b3ce33557d32b5")
+                .tag_sha_to_commit_sha(
+                    &slug,
+                    &GitOid::Sha1("06f9d47abf340b709b412900a7b3ce33557d32b5".into())
+                )
                 .await
                 .unwrap(),
-            Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
+            Some(GitOid::Sha1(
+                "3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()
+            ))
         );
 
         // Two hops: bcb36f3d551340e11b88c376e74e8ae77fc6cf0b (v1.0) points at
@@ -1537,10 +1543,15 @@ mod tests {
         // 3fdd4fca8fc76b254cefefca92381.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(&slug, "bcb36f3d551340e11b88c376e74e8ae77fc6cf0b")
+                .tag_sha_to_commit_sha(
+                    &slug,
+                    &GitOid::Sha1("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b".into())
+                )
                 .await
                 .unwrap(),
-            Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
+            Some(GitOid::Sha1(
+                "3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()
+            ))
         );
 
         // Three hops: 1accca34bff60347d96faaf713d328ca1250d37b (v1) points at
@@ -1549,10 +1560,15 @@ mod tests {
         // 3fdd4fca8fc76b254cefefca92381c41b.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(&slug, "1accca34bff60347d96faaf713d328ca1250d37b")
+                .tag_sha_to_commit_sha(
+                    &slug,
+                    &GitOid::Sha1("1accca34bff60347d96faaf713d328ca1250d37b".into())
+                )
                 .await
                 .unwrap(),
-            Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
+            Some(GitOid::Sha1(
+                "3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()
+            ))
         );
     }
 }

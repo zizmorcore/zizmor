@@ -13,6 +13,7 @@ use crate::{
     audit::AuditError,
     config::Config,
     finding::{Confidence, Finding, Fix, Severity, location::Routable as _},
+    git::Rev,
     github,
     models::{
         StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
@@ -42,7 +43,7 @@ impl KnownVulnerableActions {
             return Ok(vec![]);
         };
 
-        let version = match &repo_ref.git_ref() {
+        let version = match &repo_ref.rev() {
             // If `uses` is pinned to a symbolic ref, we need to perform
             // feats of heroism to figure out what's going on.
             // In the "happy" case the symbolic ref is an exact version tag,
@@ -59,10 +60,10 @@ impl KnownVulnerableActions {
             //
             // To handle all of the above, we convert the ref into a commit
             // and then find the longest tag for that commit.
-            version if !repo_ref.ref_is_commit() => {
+            Rev::Ref(git_ref) => {
                 let Some(commit_ref) = self
                     .client
-                    .lookup_ref(&slug, version)
+                    .lookup_ref(&slug, &git_ref)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -73,7 +74,7 @@ impl KnownVulnerableActions {
 
                 match self
                     .client
-                    .longest_tag_for_commit(&slug, repo_ref.subpath(), commit_ref.commit())
+                    .longest_tag_for_oid(&slug, repo_ref.subpath(), commit_ref.commit())
                     .await
                     .map_err(Self::err)?
                 {
@@ -82,17 +83,17 @@ impl KnownVulnerableActions {
                     // up without a tag, which suggests we went
                     // `branch -> sha -> {no tag}`. In that case just use our
                     // original ref, since it's the best we have.
-                    None => version.to_string(),
+                    None => git_ref.to_string(),
                 }
             }
             // If `uses` is pinned to a sha-ref, we need to find the
             // tag matching that ref. In theory the action's repo could do
             // something annoying like use branches for versions instead,
             // which we should also probably support.
-            commit_ref => {
+            Rev::Oid(oid) => {
                 match self
                     .client
-                    .longest_tag_for_commit(&slug, repo_ref.subpath(), commit_ref)
+                    .longest_tag_for_oid(&slug, repo_ref.subpath(), oid)
                     .await
                     .map_err(Self::err)?
                 {

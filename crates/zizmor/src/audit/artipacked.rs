@@ -10,8 +10,12 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Fix, Persona, Severity, location::Routable as _},
+    git::Rev,
     github::{Client, ClientError},
-    models::{StepBodyCommon, StepCommon, uses::RepositoryUsesExt as _, version::Version},
+    models::{
+        StepBodyCommon, StepCommon, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
+        version::Version,
+    },
     state::AuditState,
     utils::split_patterns,
 };
@@ -44,13 +48,14 @@ impl Artipacked {
         &self,
         uses: &RepositoryUses,
     ) -> Result<Option<bool>, ClientError> {
-        let version = if !uses.ref_is_commit() {
-            uses.git_ref().to_string()
-        } else {
-            match self.client {
+        let repo = RepoRef::from(uses);
+
+        let version = match repo.rev() {
+            Rev::Ref(r#ref) => r#ref.to_string(),
+            Rev::Oid(oid) => match self.client {
                 Some(ref client) => {
                     let tag = client
-                        .longest_tag_for_commit(&uses.into(), uses.subpath(), uses.git_ref())
+                        .longest_tag_for_oid(&uses.into(), uses.subpath(), &oid)
                         .await?;
 
                     match tag {
@@ -59,7 +64,7 @@ impl Artipacked {
                     }
                 }
                 None => return Ok(None),
-            }
+            },
         };
 
         // Try to parse the ref as a version

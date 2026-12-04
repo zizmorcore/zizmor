@@ -236,7 +236,8 @@ impl<'a> VersionBound<'a> {
     /// are conditional, e.g. `uses: foo/bar@<commit>` with no version comment.
     /// In the future we could make it online.
     fn eval(&self, uses: &RepositoryUses, comments: &[Comment]) -> ControlEvaluation {
-        let version = if let Some(sym_ref) = uses.symbolic_ref() {
+        let git_ref = uses.r#ref();
+        let version = if let Some(sym_ref) = &git_ref {
             // We have a tag (or branch) reference, which we'll try and treat as a version.
             Version::parse(sym_ref).ok()
         } else {

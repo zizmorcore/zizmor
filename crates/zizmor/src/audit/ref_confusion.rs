@@ -41,7 +41,7 @@ impl RefConfusion {
     async fn confusable(&self, uses: impl Into<RepoRef<'_>>) -> Result<bool, AuditError> {
         let uses = uses.into();
 
-        let Some(sym_ref) = uses.symbolic_ref() else {
+        let Some(sym_ref) = uses.r#ref() else {
             return Ok(false);
         };
 
@@ -52,12 +52,12 @@ impl RefConfusion {
         // TODO: use a tokio JoinSet here?
         let branches_match = self
             .client
-            .has_branch(&slug, sym_ref)
+            .has_branch(&slug, &sym_ref)
             .await
             .map_err(Self::err)?;
         let tags_match = self
             .client
-            .has_tag(&slug, sym_ref)
+            .has_tag(&slug, &sym_ref)
             .await
             .map_err(Self::err)?;
 

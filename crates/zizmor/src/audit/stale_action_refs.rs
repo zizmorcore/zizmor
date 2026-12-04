@@ -31,10 +31,10 @@ audit_meta!(
 
 impl StaleActionRefs {
     async fn is_stale_action_ref(&self, uses: &RepositoryUses) -> Result<bool, AuditError> {
-        let tag = match uses.commit_ref() {
+        let tag = match uses.oid() {
             Some(commit_ref) => self
                 .client
-                .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_ref)
+                .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_ref)
                 .await
                 .map_err(Self::err)?,
             None => return Ok(false),

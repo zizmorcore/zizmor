@@ -5,8 +5,6 @@
 //!
 //! [`clank`]: https://github.com/chainguard-dev/clank
 
-use std::borrow::Cow;
-
 use anyhow::anyhow;
 use github_actions_models::common::Uses;
 use subfeature::Subfeature;
@@ -15,6 +13,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Severity, location::Locatable as _},
+    git::GitOid,
     github::{self, ComparisonStatus},
     models::{
         StepCommon as _,
@@ -87,16 +86,16 @@ impl ImpostorCommit {
         &self,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_sha: &str,
+        candidate_oid: &GitOid,
     ) -> Result<IntermediateDetermination, AuditError> {
         for tag in tags {
-            if tag.commit.sha == candidate_sha {
+            if tag.commit.sha == *candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
 
         for branch in branches {
-            if branch.commit.sha == candidate_sha {
+            if branch.commit.sha == *candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
@@ -114,9 +113,13 @@ impl ImpostorCommit {
     async fn fast_path_impostor_check(
         &self,
         slug: &Slug<'_>,
-        candidate_sha: &str,
+        candidate_oid: &GitOid,
     ) -> IntermediateDetermination {
-        match self.client.branch_commits(slug, candidate_sha).await {
+        match self
+            .client
+            .branch_commits(slug, candidate_oid.as_str())
+            .await
+        {
             Ok(branch_commits) => {
                 if branch_commits.is_empty() {
                     IntermediateDetermination::Impostor
@@ -137,14 +140,14 @@ impl ImpostorCommit {
         slug: &Slug<'_>,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_sha: &str,
+        candidate_oid: &GitOid,
     ) -> Result<IntermediateDetermination, AuditError> {
         match self
-            .fastest_path_impostor_check(tags, branches, candidate_sha)
+            .fastest_path_impostor_check(tags, branches, candidate_oid)
             .await?
         {
             IntermediateDetermination::Indeterminate => {
-                Ok(self.fast_path_impostor_check(slug, candidate_sha).await)
+                Ok(self.fast_path_impostor_check(slug, candidate_oid).await)
             }
             determination => Ok(determination),
         }
@@ -162,14 +165,14 @@ impl ImpostorCommit {
         slug: &Slug<'_>,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_sha: &str,
+        candidate_sha: &GitOid,
     ) -> Result<IntermediateDetermination, AuditError> {
         for branch in branches {
             if self
                 .named_ref_contains_commit(
                     slug,
                     &format!("refs/heads/{}", branch.name),
-                    candidate_sha,
+                    candidate_sha.as_str(),
                 )
                 .await?
             {
@@ -179,7 +182,11 @@ impl ImpostorCommit {
 
         for tag in tags {
             if self
-                .named_ref_contains_commit(slug, &format!("refs/tags/{}", tag.name), candidate_sha)
+                .named_ref_contains_commit(
+                    slug,
+                    &format!("refs/tags/{}", tag.name),
+                    candidate_sha.as_str(),
+                )
                 .await?
             {
                 return Ok(IntermediateDetermination::NotImpostor);
@@ -201,7 +208,7 @@ impl ImpostorCommit {
         };
 
         // If there's no ref or the ref is not a commit, there's nothing to impersonate.
-        let Some(initial_candidate_sha) = repo_ref.commit_ref() else {
+        let Some(initial_candidate_sha) = &repo_ref.oid() else {
             return Ok(false);
         };
 
@@ -217,7 +224,7 @@ impl ImpostorCommit {
         let branches = self.client.list_branches(&slug).await.map_err(Self::err)?;
 
         match self
-            .combined_fast_paths_impostor_check(&slug, &tags, &branches, initial_candidate_sha)
+            .combined_fast_paths_impostor_check(&slug, &tags, &branches, &initial_candidate_sha)
             .await?
         {
             IntermediateDetermination::NotImpostor => return Ok(false),
@@ -230,19 +237,19 @@ impl ImpostorCommit {
         // If our first set of fast paths didn't work then `initial_candidate_sha`
         // might actually be a tag SHA, so we need to peel it to find the real
         // underlying commit SHA for the checks below.
-        let final_candidate_sha: Cow<'_, str> = match self
+        let final_candidate_sha: GitOid = match self
             .client
-            .tag_sha_to_commit_sha(&slug, initial_candidate_sha)
+            .tag_sha_to_commit_sha(&slug, &initial_candidate_sha)
             .await
             .map_err(Self::err)?
         {
             Some(sha) => sha.into(),
-            None => initial_candidate_sha.into(),
+            None => initial_candidate_sha.clone(),
         };
 
         // At this point we definitely have a commit SHA, so try the fast
         // paths again if the SHA has changed.
-        if initial_candidate_sha != final_candidate_sha {
+        if *initial_candidate_sha != final_candidate_sha {
             match self
                 .combined_fast_paths_impostor_check(&slug, &tags, &branches, &final_candidate_sha)
                 .await?

@@ -39,6 +39,7 @@ mod audit;
 mod cli;
 mod config;
 mod finding;
+mod git;
 mod github;
 #[cfg(feature = "lsp")]
 mod lsp;

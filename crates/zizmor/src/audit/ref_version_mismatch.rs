@@ -109,7 +109,7 @@ impl RefVersionMismatch {
         S: Locatable<'doc> + AsDocument<'a, 'doc>,
     {
         // Only check steps that have commit refs (not symbolic refs like v1.0.0)
-        let Some(commit_sha) = uses.commit_ref() else {
+        let Some(commit_sha) = uses.oid() else {
             return Ok(None);
         };
 
@@ -127,7 +127,7 @@ impl RefVersionMismatch {
                 // SHA-pinned action without a recognized version comment.
                 let Some(tag) = self
                     .client
-                    .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_sha)
+                    .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_sha)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -175,7 +175,7 @@ impl RefVersionMismatch {
             .map_err(Self::err)?;
 
         // If the ref matches, there's nothing to do.
-        if git_ref.as_ref().map(|r| r.commit()) == Some(commit_sha) {
+        if git_ref.as_ref().map(|r| r.commit()) == Some(&commit_sha) {
             return Ok(None);
         }
 
@@ -196,7 +196,7 @@ impl RefVersionMismatch {
                 uses_location.symbolic.clone().primary().annotated(format!(
                     "{kind} points to commit {short_commit}",
                     kind = commit_for_ref.kind(),
-                    short_commit = &commit_for_ref.commit()[..12]
+                    short_commit = &commit_for_ref.commit().as_str()[..12]
                 )),
                 Feature::from_subfeature(&subfeature, parent),
             ),
@@ -218,7 +218,7 @@ impl RefVersionMismatch {
 
         if let Some(suggestion) = self
             .client
-            .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_sha)
+            .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_sha)
             .await
             .map_err(Self::err)?
         {
