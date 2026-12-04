@@ -55,10 +55,12 @@ impl<'de> serde::Deserialize<'de> for GitOid {
     }
 }
 
-/// A Git revision, i.e. either a symbolic reference or an OID.
+/// A Git revision, i.e. either a symbolic reference ("ref") or an object ID ("OID").
 #[derive(Clone)]
 pub(crate) enum Rev {
+    /// A Git reference, like a branch or tag name.
     Ref(Box<str>),
+    /// A Git object identifier.
     Oid(GitOid),
 }
 
@@ -67,13 +69,6 @@ impl Rev {
         match GitOid::parse(value) {
             Some(oid) => Self::Oid(oid),
             None => Self::Ref(value.into()),
-        }
-    }
-
-    pub(crate) fn as_str(&self) -> &str {
-        match self {
-            Rev::Ref(r#ref) => r#ref.as_ref(),
-            Rev::Oid(oid) => oid.as_str(),
         }
     }
 }
