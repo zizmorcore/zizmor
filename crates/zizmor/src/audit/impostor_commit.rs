@@ -76,7 +76,7 @@ impl ImpostorCommit {
     }
 
     /// Our "fastest path" impostor check: iterate through the remote's tags and branches
-    /// and see if any of them point directly at `candidate_sha`. This is fast for two reasons:
+    /// and see if any of them point directly at `candidate_oid`. This is fast for two reasons:
     ///
     /// 1. We expect the majority of users to be on the happy path where their hash-pin
     ///    is directly at the tip of some tag or branch.
@@ -105,7 +105,7 @@ impl ImpostorCommit {
 
     /// Our second fastest impostor check: we use GitHub's undocumented
     /// `branch_commits` API, which is what GitHub's own frontend uses to
-    /// perform a fast check for which tags and/or branches a commit SHA
+    /// perform a fast check for which tags and/or branches a commit OID
     /// appears on.
     ///
     /// TODO: Benchmark this more; this might actually be faster than listing refs?
@@ -134,7 +134,7 @@ impl ImpostorCommit {
         }
     }
 
-    /// Perform both our fastest path and fast path impostor check on the candidate SHA.
+    /// Perform both our fastest path and fast path impostor check on the candidate OID.
     async fn combined_fast_paths_impostor_check(
         &self,
         slug: &Slug<'_>,
@@ -154,7 +154,7 @@ impl ImpostorCommit {
     }
 
     /// Our slow path for impostor checks: we use GitHub's comparison API
-    /// to see whether any tag or branch in the repo has the candidate SHA
+    /// to see whether any tag or branch in the repo has the candidate OID
     /// in its history.
     ///
     /// This is ludicrously slow, both because this endpoint is slow
@@ -165,14 +165,14 @@ impl ImpostorCommit {
         slug: &Slug<'_>,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_sha: &GitOid,
+        candidate_oid: &GitOid,
     ) -> Result<IntermediateDetermination, AuditError> {
         for branch in branches {
             if self
                 .named_ref_contains_commit(
                     slug,
                     &format!("refs/heads/{}", branch.name),
-                    candidate_sha.as_str(),
+                    candidate_oid.as_str(),
                 )
                 .await?
             {
@@ -185,7 +185,7 @@ impl ImpostorCommit {
                 .named_ref_contains_commit(
                     slug,
                     &format!("refs/tags/{}", tag.name),
-                    candidate_sha.as_str(),
+                    candidate_oid.as_str(),
                 )
                 .await?
             {
@@ -208,15 +208,15 @@ impl ImpostorCommit {
         };
 
         // If there's no ref or the ref is not a commit, there's nothing to impersonate.
-        let Some(initial_candidate_sha) = &repo_ref.oid() else {
+        let Some(initial_candidate_oid) = &repo_ref.oid() else {
             return Ok(false);
         };
 
         // Our logic is a little nuanced here: we have two fast paths, and we want to try
-        // both fast paths on the commit SHA before we fall back to the slow path.
+        // both fast paths on the commit OID before we fall back to the slow path.
         // So what we do is first try the fast paths while *assuming* that the user has
-        // hash-pinned to a commit SHA. If that fails we then treat their hash-pin
-        // as a tag SHA, try the fast paths again, and then only fall through
+        // hash-pinned to a commit OID. If that fails we then treat their hash-pin
+        // as a tag OID, try the fast paths again, and then only fall through
         // to the slow path after that.
 
         let tags = self.client.list_tags(&slug).await.map_err(Self::err)?;
@@ -224,7 +224,7 @@ impl ImpostorCommit {
         let branches = self.client.list_branches(&slug).await.map_err(Self::err)?;
 
         match self
-            .combined_fast_paths_impostor_check(&slug, &tags, &branches, &initial_candidate_sha)
+            .combined_fast_paths_impostor_check(&slug, &tags, &branches, &initial_candidate_oid)
             .await?
         {
             IntermediateDetermination::NotImpostor => return Ok(false),
@@ -234,24 +234,24 @@ impl ImpostorCommit {
             }
         }
 
-        // If our first set of fast paths didn't work then `initial_candidate_sha`
-        // might actually be a tag SHA, so we need to peel it to find the real
-        // underlying commit SHA for the checks below.
-        let final_candidate_sha: GitOid = match self
+        // If our first set of fast paths didn't work then `initial_candidate_oid`
+        // might actually be a tag OID, so we need to peel it to find the real
+        // underlying commit OID for the checks below.
+        let final_candidate_oid: GitOid = match self
             .client
-            .tag_sha_to_commit_sha(&slug, &initial_candidate_sha)
+            .tag_oid_to_commit_oid(&slug, &initial_candidate_oid)
             .await
             .map_err(Self::err)?
         {
-            Some(sha) => sha.into(),
-            None => initial_candidate_sha.clone(),
+            Some(oid) => oid.into(),
+            None => initial_candidate_oid.clone(),
         };
 
-        // At this point we definitely have a commit SHA, so try the fast
-        // paths again if the SHA has changed.
-        if *initial_candidate_sha != final_candidate_sha {
+        // At this point we definitely have a commit OID, so try the fast
+        // paths again if the OID has changed.
+        if *initial_candidate_oid != final_candidate_oid {
             match self
-                .combined_fast_paths_impostor_check(&slug, &tags, &branches, &final_candidate_sha)
+                .combined_fast_paths_impostor_check(&slug, &tags, &branches, &final_candidate_oid)
                 .await?
             {
                 IntermediateDetermination::NotImpostor => return Ok(false),
@@ -263,7 +263,7 @@ impl ImpostorCommit {
         }
 
         match self
-            .slow_path_impostor_check(&slug, &tags, &branches, &final_candidate_sha)
+            .slow_path_impostor_check(&slug, &tags, &branches, &final_candidate_oid)
             .await?
         {
             IntermediateDetermination::NotImpostor => Ok(false),

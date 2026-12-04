@@ -351,13 +351,13 @@ mod tests {
             Some(false)
         );
 
-        // Test commit SHA (should return None when offline)
-        let commit_sha =
+        // Test commit OID (should return None when offline)
+        let commit_oid =
             RepositoryUses::parse("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683")
                 .unwrap();
         assert_eq!(
             artipacked
-                .is_checkout_v6_or_higher(&commit_sha)
+                .is_checkout_v6_or_higher(&commit_oid)
                 .await
                 .unwrap(),
             None

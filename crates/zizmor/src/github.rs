@@ -678,15 +678,15 @@ impl Client {
         Ok(None)
     }
 
-    /// Map a tag SHA to its corresponding commit SHA.
+    /// Map a tag OID to its underlying commit OID.
     ///
     /// This API "unpeels" annotated tags (of which there may be more than one)
     /// until the final tag referent is a commit object rather than a tag object.
     #[instrument(skip(self))]
-    pub(crate) async fn tag_sha_to_commit_sha(
+    pub(crate) async fn tag_oid_to_commit_oid(
         &self,
         slug: &Slug<'_>,
-        maybe_tag_sha: &GitOid,
+        maybe_tag_oid: &GitOid,
     ) -> Result<Option<GitOid>, ClientError> {
         #[derive(Deserialize)]
         struct TagLookup {
@@ -711,12 +711,12 @@ impl Client {
             Tag,
         }
 
-        let mut next_tag_sha = maybe_tag_sha.clone();
+        let mut next_tag_oid = maybe_tag_oid.clone();
         loop {
             let url = format!(
-                "{api_base}/repos/{slug}/git/tags/{tag_sha}",
+                "{api_base}/repos/{slug}/git/tags/{tag_oid}",
                 api_base = self.api_base,
-                tag_sha = next_tag_sha
+                tag_oid = next_tag_oid
             );
 
             match self.api_client.get(url).send().await?.error_for_status() {
@@ -729,16 +729,16 @@ impl Client {
                         // Our tag is pointing at another tag; continue.
                         ReferentType::Tag => {
                             tracing::trace!(
-                                "{next_tag_sha} points to {next} ({next_tag})",
+                                "{next_tag_oid} points to {next} ({next_tag})",
                                 next = lookup.object.sha,
                                 next_tag = lookup.tag
                             );
-                            next_tag_sha = lookup.object.sha;
+                            next_tag_oid = lookup.object.sha;
                         }
                     }
                 }
-                // Tag lookup failed; this either means that the SHA doesn't exist at all
-                // *or* the user gave us a commit SHA, which this endpoint doesn't accept.
+                // Tag lookup failed; this either means that the OID doesn't exist at all
+                // *or* the user gave us a commit OID, which this endpoint doesn't accept.
                 Err(e) if e.status() == Some(StatusCode::NOT_FOUND) => return Ok(None),
                 Err(e) => return Err(e.into()),
             }
@@ -1256,6 +1256,7 @@ fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &GitOid) -> Opti
 /// This model is intentionally incomplete.
 #[derive(Clone)]
 pub(crate) struct Commit {
+    /// The commit's object ID.
     pub(crate) sha: GitOid,
 }
 
@@ -1371,10 +1372,10 @@ mod tests {
         fn tags(names: &[(&str, &GitOid)]) -> Vec<Tag> {
             names
                 .iter()
-                .map(|(name, sha)| Tag {
+                .map(|(name, oid)| Tag {
                     name: (*name).into(),
                     commit: Commit {
-                        sha: (*sha).clone(),
+                        sha: (*oid).clone(),
                     },
                 })
                 .collect()
@@ -1501,7 +1502,7 @@ mod tests {
 
     #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
     #[tokio::test]
-    async fn test_tag_sha_to_commit_sha() {
+    async fn test_tag_oid_to_commit_oid() {
         let client = Client::new(
             &GitHubHost::default(),
             &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
@@ -1511,10 +1512,10 @@ mod tests {
         let slug = Slug::parse("woodruffw-experiments/zizmor-recursive-tags").unwrap();
 
         // No hop: 3fdd4fca8fc76b254cefefca92381c41b28d1f0d is already a
-        // commit SHA, so we get `Ok(None)`.
+        // commit OID, so we get `Ok(None)`.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(
+                .tag_oid_to_commit_oid(
                     &slug,
                     &GitOid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
                 )
@@ -1527,7 +1528,7 @@ mod tests {
         // at commit 3fdd4fca8fc76b254cefefca92381c41b28d1f0d.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(
+                .tag_oid_to_commit_oid(
                     &slug,
                     &GitOid::Sha1("06f9d47abf340b709b412900a7b3ce33557d32b5".into())
                 )
@@ -1543,7 +1544,7 @@ mod tests {
         // 3fdd4fca8fc76b254cefefca92381.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(
+                .tag_oid_to_commit_oid(
                     &slug,
                     &GitOid::Sha1("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b".into())
                 )
@@ -1560,7 +1561,7 @@ mod tests {
         // 3fdd4fca8fc76b254cefefca92381c41b.
         assert_eq!(
             client
-                .tag_sha_to_commit_sha(
+                .tag_oid_to_commit_oid(
                     &slug,
                     &GitOid::Sha1("1accca34bff60347d96faaf713d328ca1250d37b".into())
                 )
