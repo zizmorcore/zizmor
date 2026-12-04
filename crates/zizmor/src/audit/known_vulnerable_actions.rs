@@ -16,7 +16,7 @@ use crate::{
     git::Rev,
     github,
     models::{
-        StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
+        StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt,
         workflow::Step,
     },
     state::AuditState,
@@ -81,13 +81,13 @@ impl KnownVulnerableActions {
                     Some(tag) => tag.name,
                     // Somehow we've round-tripped through a commit and ended
                     // up without a tag, which suggests we went
-                    // `branch -> sha -> {no tag}`. In that case just use our
+                    // `branch -> OID -> {no tag}`. In that case just use our
                     // original ref, since it's the best we have.
                     None => git_ref.to_string(),
                 }
             }
-            // If `uses` is pinned to a sha-ref, we need to find the
-            // tag matching that ref. In theory the action's repo could do
+            // If `uses` is pinned to an OID, we need to find the
+            // tag matching that OID. In theory the action's repo could do
             // something annoying like use branches for versions instead,
             // which we should also probably support.
             Rev::Oid(oid) => {
@@ -164,7 +164,7 @@ impl KnownVulnerableActions {
             (target_version, prefixed)
         };
 
-        match uses.ref_is_commit() {
+        match uses.oid().is_some() {
             // If `uses` is pinned to a commit, then we need two patches:
             // one to change the `uses` clause to the new version,
             // and another to replace any existing version comment.

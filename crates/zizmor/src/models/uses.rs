@@ -11,7 +11,7 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::{
-    git::GitOid,
+    git::Oid,
     models::repo_ref::{RepoRef, Slug},
 };
 
@@ -253,13 +253,10 @@ pub(crate) trait RepositoryUsesExt {
     /// See [`RepoRef::matches`].
     fn matches(&self, pattern: &str) -> bool;
 
-    /// See [`RepoRef::ref_is_commit`].
-    fn ref_is_commit(&self) -> bool;
+    /// See [`RepoRef::oid`].
+    fn oid(&self) -> Option<Oid>;
 
-    /// See [`RepoRef::commit_ref`].
-    fn oid(&self) -> Option<GitOid>;
-
-    /// See [`RepoRef::symbolic_ref`].
+    /// See [`RepoRef::r#ref`].
     fn r#ref(&self) -> Option<Box<str>>;
 }
 
@@ -268,11 +265,7 @@ impl RepositoryUsesExt for RepositoryUses {
         RepoRef::from(self).matches(template)
     }
 
-    fn ref_is_commit(&self) -> bool {
-        RepoRef::from(self).rev_is_oid()
-    }
-
-    fn oid(&self) -> Option<GitOid> {
+    fn oid(&self) -> Option<Oid> {
         RepoRef::from(self).oid()
     }
 

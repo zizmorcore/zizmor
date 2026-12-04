@@ -6,7 +6,7 @@ use pre_commit_models::config::{RemoteRepo, Scp};
 use url::Url;
 
 use crate::{
-    git::{GitOid, Rev},
+    git::{Oid, Rev},
     models::uses::RepositoryUsesPattern,
     utils::once::warn_once,
 };
@@ -215,7 +215,7 @@ impl<'doc> RepoRef<'doc> {
     }
 
     /// Returns this repository reference's [`GitOid`] if it has one.
-    pub(crate) fn oid(&self) -> Option<GitOid> {
+    pub(crate) fn oid(&self) -> Option<Oid> {
         match self.rev() {
             Rev::Oid(oid) => Some(oid),
             Rev::Ref(_) => None,

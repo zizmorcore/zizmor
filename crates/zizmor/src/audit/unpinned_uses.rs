@@ -27,7 +27,7 @@ audit_meta!(
 );
 
 impl UnpinnedUses {
-    /// Pin a version-like GitHub ref to its commit and record the tag in a comment.
+    /// Pin a version-like GitHub ref to its hash (OID) and record the corresponding tag in a comment.
     async fn attempt_fix<'doc>(
         &self,
         parent: &impl Locatable<'doc>,

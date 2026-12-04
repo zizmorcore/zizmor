@@ -35,7 +35,7 @@ use tracing::instrument;
 
 use crate::{
     CollectionOptions,
-    git::GitOid,
+    git::Oid,
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -311,7 +311,7 @@ impl<T: CacheManager> reqwest_middleware::Middleware for ChainedCache<T> {
 #[derive(Clone)]
 struct RemoteHead {
     name: String,
-    oid: GitOid,
+    oid: Oid,
 }
 
 /// A branch ("head") or tag reference.
@@ -335,7 +335,7 @@ impl Ref {
         }
     }
 
-    pub(crate) fn commit(&self) -> &GitOid {
+    pub(crate) fn commit(&self) -> &Oid {
         match self {
             Self::Branch(branch) => &branch.commit.sha,
             Self::Tag(tag) => &tag.commit.sha,
@@ -539,7 +539,7 @@ impl Client {
                     // gives us the commit ID for annotated tags.
                     remote_refs.push(RemoteHead {
                         name: line_ref.ref_name.to_string(),
-                        oid: line_ref.peeled_obj_id.unwrap_or(line_ref.obj_id),
+                        oid: line_ref.peeled_oid.unwrap_or(line_ref.oid),
                     });
                 }
 
@@ -686,8 +686,8 @@ impl Client {
     pub(crate) async fn tag_oid_to_commit_oid(
         &self,
         slug: &Slug<'_>,
-        maybe_tag_oid: &GitOid,
-    ) -> Result<Option<GitOid>, ClientError> {
+        maybe_tag_oid: &Oid,
+    ) -> Result<Option<Oid>, ClientError> {
         #[derive(Deserialize)]
         struct TagLookup {
             /// The object the tag refers to.
@@ -698,7 +698,7 @@ impl Client {
 
         #[derive(Deserialize)]
         struct TagReferent {
-            sha: GitOid,
+            sha: Oid,
             r#type: ReferentType,
         }
 
@@ -750,7 +750,7 @@ impl Client {
         &self,
         slug: &Slug<'_>,
         subpath: Option<&str>,
-        oid: &GitOid,
+        oid: &Oid,
     ) -> Result<Option<Tag>, ClientError> {
         // This was once slow, but is now fast (enough) since we use
         // a raw Git `ls-refs` under the hood.
@@ -1224,7 +1224,7 @@ pub(crate) struct Tag {
 ///
 /// Put together, we prefer the longest tag that has a matching prefix,
 /// followed by a tag that has a matching prefix, followed by any longest tag.
-fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &GitOid) -> Option<Tag> {
+fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &Oid) -> Option<Tag> {
     // Heuristic: `owner/repo/stash/save` might be released as either `save/vX.Y.Z`
     // or `stash/save/vX.Y.Z`.
     let preferred_prefixes = subpath.map(|subpath| {
@@ -1257,7 +1257,7 @@ fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &GitOid) -> Opti
 #[derive(Clone)]
 pub(crate) struct Commit {
     /// The commit's object ID.
-    pub(crate) sha: GitOid,
+    pub(crate) sha: Oid,
 }
 
 /// The response structure from GitHub's undocumented `branch_commits` API.
@@ -1362,14 +1362,14 @@ impl VulnerablePackage {
 #[cfg(test)]
 mod tests {
     use crate::{
-        git::GitOid,
+        git::Oid,
         github::{Client, Commit, GitHubHost, GitHubToken, Tag, best_tag_for_oid},
         models::repo_ref::Slug,
     };
 
     #[test]
     fn test_best_tag_for_commit() {
-        fn tags(names: &[(&str, &GitOid)]) -> Vec<Tag> {
+        fn tags(names: &[(&str, &Oid)]) -> Vec<Tag> {
             names
                 .iter()
                 .map(|(name, oid)| Tag {
@@ -1381,9 +1381,9 @@ mod tests {
                 .collect()
         }
 
-        let foo_oid = GitOid::parse("f1d2d2f924e986ac86fdf7b36c94bcdf32beec15").unwrap();
-        let bar_oid = GitOid::parse("e242ed3bffccdf271b7fbaf34ed72d089537b42f").unwrap();
-        let baz_oid = GitOid::parse("6eadeac2dade6347e87c0d24fd455feffa7069f0").unwrap();
+        let foo_oid = Oid::parse("f1d2d2f924e986ac86fdf7b36c94bcdf32beec15").unwrap();
+        let bar_oid = Oid::parse("e242ed3bffccdf271b7fbaf34ed72d089537b42f").unwrap();
+        let baz_oid = Oid::parse("6eadeac2dade6347e87c0d24fd455feffa7069f0").unwrap();
 
         // A monorepo of actions, where every action is tagged under its own prefix
         // and all of them happen to share a commit.
@@ -1517,7 +1517,7 @@ mod tests {
             client
                 .tag_oid_to_commit_oid(
                     &slug,
-                    &GitOid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
+                    &Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
                 )
                 .await
                 .unwrap(),
@@ -1530,13 +1530,11 @@ mod tests {
             client
                 .tag_oid_to_commit_oid(
                     &slug,
-                    &GitOid::Sha1("06f9d47abf340b709b412900a7b3ce33557d32b5".into())
+                    &Oid::Sha1("06f9d47abf340b709b412900a7b3ce33557d32b5".into())
                 )
                 .await
                 .unwrap(),
-            Some(GitOid::Sha1(
-                "3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()
-            ))
+            Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()))
         );
 
         // Two hops: bcb36f3d551340e11b88c376e74e8ae77fc6cf0b (v1.0) points at
@@ -1546,13 +1544,11 @@ mod tests {
             client
                 .tag_oid_to_commit_oid(
                     &slug,
-                    &GitOid::Sha1("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b".into())
+                    &Oid::Sha1("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b".into())
                 )
                 .await
                 .unwrap(),
-            Some(GitOid::Sha1(
-                "3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()
-            ))
+            Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()))
         );
 
         // Three hops: 1accca34bff60347d96faaf713d328ca1250d37b (v1) points at
@@ -1563,13 +1559,11 @@ mod tests {
             client
                 .tag_oid_to_commit_oid(
                     &slug,
-                    &GitOid::Sha1("1accca34bff60347d96faaf713d328ca1250d37b".into())
+                    &Oid::Sha1("1accca34bff60347d96faaf713d328ca1250d37b".into())
                 )
                 .await
                 .unwrap(),
-            Some(GitOid::Sha1(
-                "3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()
-            ))
+            Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()))
         );
     }
 }

@@ -13,7 +13,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Severity, location::Locatable as _},
-    git::GitOid,
+    git::Oid,
     github::{self, ComparisonStatus},
     models::{
         StepCommon as _,
@@ -86,7 +86,7 @@ impl ImpostorCommit {
         &self,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_oid: &GitOid,
+        candidate_oid: &Oid,
     ) -> Result<IntermediateDetermination, AuditError> {
         for tag in tags {
             if tag.commit.sha == *candidate_oid {
@@ -113,7 +113,7 @@ impl ImpostorCommit {
     async fn fast_path_impostor_check(
         &self,
         slug: &Slug<'_>,
-        candidate_oid: &GitOid,
+        candidate_oid: &Oid,
     ) -> IntermediateDetermination {
         match self
             .client
@@ -140,7 +140,7 @@ impl ImpostorCommit {
         slug: &Slug<'_>,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_oid: &GitOid,
+        candidate_oid: &Oid,
     ) -> Result<IntermediateDetermination, AuditError> {
         match self
             .fastest_path_impostor_check(tags, branches, candidate_oid)
@@ -165,7 +165,7 @@ impl ImpostorCommit {
         slug: &Slug<'_>,
         tags: &[github::Tag],
         branches: &[github::Branch],
-        candidate_oid: &GitOid,
+        candidate_oid: &Oid,
     ) -> Result<IntermediateDetermination, AuditError> {
         for branch in branches {
             if self
@@ -237,7 +237,7 @@ impl ImpostorCommit {
         // If our first set of fast paths didn't work then `initial_candidate_oid`
         // might actually be a tag OID, so we need to peel it to find the real
         // underlying commit OID for the checks below.
-        let final_candidate_oid: GitOid = match self
+        let final_candidate_oid: Oid = match self
             .client
             .tag_oid_to_commit_oid(&slug, &initial_candidate_oid)
             .await

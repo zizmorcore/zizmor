@@ -109,7 +109,7 @@ impl RefVersionMismatch {
         S: Locatable<'doc> + AsDocument<'a, 'doc>,
     {
         // Only check steps that have commit refs (not symbolic refs like v1.0.0)
-        let Some(commit_sha) = uses.oid() else {
+        let Some(commit_oid) = uses.oid() else {
             return Ok(None);
         };
 
@@ -124,10 +124,10 @@ impl RefVersionMismatch {
         let (version, comment) = match comment_version_state {
             VersionCommentState::Version { version, comment } => (version, comment),
             VersionCommentState::Missing | VersionCommentState::NonVersionComments => {
-                // SHA-pinned action without a recognized version comment.
+                // Hash-pinned action without a recognized version comment.
                 let Some(tag) = self
                     .client
-                    .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_sha)
+                    .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_oid)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -175,7 +175,7 @@ impl RefVersionMismatch {
             .map_err(Self::err)?;
 
         // If the ref matches, there's nothing to do.
-        if git_ref.as_ref().map(|r| r.commit()) == Some(&commit_sha) {
+        if git_ref.as_ref().map(|r| r.commit()) == Some(&commit_oid) {
             return Ok(None);
         }
 
@@ -218,7 +218,7 @@ impl RefVersionMismatch {
 
         if let Some(suggestion) = self
             .client
-            .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_sha)
+            .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_oid)
             .await
             .map_err(Self::err)?
         {
