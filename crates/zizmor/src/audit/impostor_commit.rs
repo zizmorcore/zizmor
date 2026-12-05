@@ -224,7 +224,7 @@ impl ImpostorCommit {
         let branches = self.client.list_branches(&slug).await.map_err(Self::err)?;
 
         match self
-            .combined_fast_paths_impostor_check(&slug, &tags, &branches, &initial_candidate_oid)
+            .combined_fast_paths_impostor_check(&slug, &tags, &branches, initial_candidate_oid)
             .await?
         {
             IntermediateDetermination::NotImpostor => return Ok(false),
@@ -239,11 +239,11 @@ impl ImpostorCommit {
         // underlying commit OID for the checks below.
         let final_candidate_oid: Oid = match self
             .client
-            .tag_oid_to_commit_oid(&slug, &initial_candidate_oid)
+            .tag_oid_to_commit_oid(&slug, initial_candidate_oid)
             .await
             .map_err(Self::err)?
         {
-            Some(oid) => oid.into(),
+            Some(oid) => oid,
             None => initial_candidate_oid.clone(),
         };
 

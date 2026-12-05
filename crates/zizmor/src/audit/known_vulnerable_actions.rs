@@ -16,7 +16,7 @@ use crate::{
     git::Rev,
     github,
     models::{
-        StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt,
+        StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
         workflow::Step,
     },
     state::AuditState,
@@ -63,7 +63,7 @@ impl KnownVulnerableActions {
             Rev::Ref(git_ref) => {
                 let Some(commit_ref) = self
                     .client
-                    .lookup_ref(&slug, &git_ref)
+                    .lookup_ref(&slug, git_ref)
                     .await
                     .map_err(Self::err)?
                 else {
