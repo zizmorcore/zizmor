@@ -52,7 +52,7 @@ fatal: no audit was performed
 ref-confusion failed on https://github.com/example/repoA/.github/workflows/ci.yml
 
 Caused by:
-    0: couldn't list branches for example/repoB
+    0: couldn't list refs for example/repoB
     1: can't access example/repoB: missing or you have no access
 ```
 

@@ -127,7 +127,7 @@ impl RefVersionMismatch {
                 // Hash-pinned action without a recognized version comment.
                 let Some(tag) = self
                     .client
-                    .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_oid)
+                    .longest_tag_for_oid(&uses.into(), uses.subpath(), commit_oid)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -137,11 +137,11 @@ impl RefVersionMismatch {
                 let (annotation, tip) = match comment_version_state {
                     VersionCommentState::Missing => (
                         "missing version comment",
-                        format!("add version comment '# {}'", tag.name),
+                        format!("add version comment '# {tag}'"),
                     ),
                     VersionCommentState::NonVersionComments => (
                         "comment does not contain a version",
-                        format!("rewrite comment to include '# {}'", tag.name),
+                        format!("rewrite comment to include '# {tag}'"),
                     ),
                     VersionCommentState::Version { .. } => unreachable!(),
                 };
@@ -161,7 +161,7 @@ impl RefVersionMismatch {
                     .tip(tip);
 
                 if matches!(comment_version_state, VersionCommentState::Missing) {
-                    builder = builder.fix(Self::add_version_comment_fix(parent, &tag.name));
+                    builder = builder.fix(Self::add_version_comment_fix(parent, &tag));
                 }
 
                 return Ok(Some(builder.build(parent).map_err(Self::err)?));
@@ -175,7 +175,7 @@ impl RefVersionMismatch {
             .map_err(Self::err)?;
 
         // If the ref matches, there's nothing to do.
-        if git_ref.as_ref().map(|r| r.commit()) == Some(&commit_oid) {
+        if git_ref.as_ref().map(|r| r.commit()) == Some(commit_oid) {
             return Ok(None);
         }
 
@@ -218,7 +218,7 @@ impl RefVersionMismatch {
 
         if let Some(suggestion) = self
             .client
-            .longest_tag_for_oid(&uses.into(), uses.subpath(), &commit_oid)
+            .longest_tag_for_oid(&uses.into(), uses.subpath(), commit_oid)
             .await
             .map_err(Self::err)?
         {
@@ -226,10 +226,10 @@ impl RefVersionMismatch {
                 uses_location
                     .symbolic
                     .subfeature(Subfeature::new(0, uses.raw()))
-                    .annotated(format!("is pointed to by tag {tag}", tag = suggestion.name)),
+                    .annotated(format!("is pointed to by tag {suggestion}")),
             );
             // Add auto-fix to update the version comment to match the pinned hash
-            builder = builder.fix(self.update_version_comment_fix(parent, &suggestion.name));
+            builder = builder.fix(self.update_version_comment_fix(parent, &suggestion));
         }
 
         Ok(Some(builder.build(parent).map_err(Self::err)?))

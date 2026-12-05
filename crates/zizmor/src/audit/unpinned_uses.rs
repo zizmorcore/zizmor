@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use github_actions_models::common::Uses;
 use subfeature::Subfeature;
 use yamlpatch::{Op, Patch};
@@ -44,12 +46,12 @@ impl UnpinnedUses {
         // like `@main`, `@stable`, etc. because other tools like Dependabot
         // and pinact don't handle those gracefully.
         // The user can always pin manually if they so desire.
-        if Version::parse(&git_ref).is_err() {
+        if Version::parse(git_ref).is_err() {
             tracing::debug!("not proposing an auto-fix for a non-version ref: {repo:?}");
             return None;
         }
 
-        let resolved = match client.lookup_ref(&slug, &git_ref).await {
+        let resolved = match client.lookup_ref(&slug, git_ref).await {
             Ok(Some(resolved)) => resolved,
             Ok(None) => {
                 tracing::warn!("no commit matching {repo:?}");
@@ -70,17 +72,17 @@ impl UnpinnedUses {
             .longest_tag_for_oid(&slug, repo.subpath(), commit)
             .await
         {
-            Ok(Some(tag)) => tag.name,
-            // Our original tag -> commit lookup succeeded, but this reverse lookup
+            Ok(Some(tag)) => Cow::Owned(tag),
+            // Our original tag -> oid lookup succeeded, but this reverse lookup
             // failed, which makes no sense. Just fall back to what we know.
-            _ => git_ref.to_string(),
+            Ok(None) | Err(_) => Cow::Borrowed(git_ref),
         };
 
         let (field, title, replacement, comment) = match repo {
             RepoRef::Uses(uses) => {
                 let action = match uses.subpath() {
-                    Some(subpath) => format!("{slug}/{subpath}"),
-                    None => slug.to_string(),
+                    Some(subpath) => Cow::Owned(format!("{slug}/{subpath}")),
+                    None => Cow::Borrowed(slug.slug()),
                 };
                 (
                     "uses",

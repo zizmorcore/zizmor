@@ -20,6 +20,7 @@ use crate::models::{StepCommon as _, action::CompositeStep};
 use crate::utils::once::debug_once;
 use crate::{
     finding::{Confidence, Severity},
+    git::RemoteRefs,
     github,
     state::AuditState,
 };
@@ -49,21 +50,17 @@ impl RefConfusion {
             return Ok(false);
         };
 
-        // TODO: use a tokio JoinSet here?
-        let branches_match = self
-            .client
-            .has_branch(&slug, &sym_ref)
-            .await
-            .map_err(Self::err)?;
-        let tags_match = self
-            .client
-            .has_tag(&slug, &sym_ref)
-            .await
-            .map_err(Self::err)?;
+        let refs = self.client.list_refs(&slug).await.map_err(Self::err)?;
 
         // If both the branch and tag namespaces have a match, we have a
         // confusable ref.
-        Ok(branches_match && tags_match)
+        Ok(Self::has_both_branch_and_tag(&refs, sym_ref))
+    }
+
+    /// Returns `true` if the given repo has both a branch and a tag with the given `name`.
+    fn has_both_branch_and_tag(refs: &RemoteRefs, name: &str) -> bool {
+        refs.branches.iter().any(|branch| branch.name == name)
+            && refs.tags.iter().any(|tag| tag.name == name)
     }
 }
 

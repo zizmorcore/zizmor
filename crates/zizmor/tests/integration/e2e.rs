@@ -603,7 +603,7 @@ fn issue_1286() -> Result<()> {
 
     Caused by:
         0: error in 'ref-confusion' audit
-        1: couldn't list branches for woodruffw-experiments/this-does-not-exist
+        1: couldn't list refs for woodruffw-experiments/this-does-not-exist
         2: can't access woodruffw-experiments/this-does-not-exist: missing or you have no access
     ",
     );

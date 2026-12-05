@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use github_actions_models::common::{
     EnvValue, RepositoryUses, Uses,
@@ -51,20 +51,19 @@ impl Artipacked {
         let repo = RepoRef::from(uses);
 
         let version = match repo.rev() {
-            Rev::Ref(r#ref) => r#ref.to_string(),
-            Rev::Oid(oid) => match self.client {
-                Some(ref client) => {
-                    let tag = client
-                        .longest_tag_for_oid(&uses.into(), uses.subpath(), &oid)
-                        .await?;
-
-                    match tag {
-                        Some(tag) => tag.name,
-                        None => return Ok(None),
-                    }
-                }
-                None => return Ok(None),
-            },
+            Rev::Ref(r#ref) => Cow::Borrowed(r#ref),
+            Rev::Oid(oid) => {
+                let Some(client) = &self.client else {
+                    return Ok(None);
+                };
+                let Some(tag) = client
+                    .longest_tag_for_oid(&uses.into(), uses.subpath(), oid)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                Cow::Owned(tag)
+            }
         };
 
         // Try to parse the ref as a version

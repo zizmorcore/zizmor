@@ -3,14 +3,7 @@
 //! The [`Client`] type uses a mixture of GitHub's REST API and
 //! direct Git access, depending on the operation being performed.
 
-use std::{
-    collections::{HashMap, HashSet},
-    fmt::Display,
-    io,
-    ops::RangeBounds as _,
-    str::FromStr,
-    sync::Arc,
-};
+use std::{collections::HashMap, fmt::Display, io, ops::RangeBounds as _, str::FromStr, sync::Arc};
 
 use async_compression::tokio::bufread::GzipDecoder;
 use camino::Utf8Path;
@@ -35,7 +28,7 @@ use tracing::instrument;
 
 use crate::{
     CollectionOptions,
-    git::{self, Oid},
+    git::{self, Oid, OidRef, RemoteRef, RemoteRefs},
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -210,21 +203,12 @@ pub(crate) enum ClientError {
     /// Git access.
     #[error("error while listing Git references")]
     ListRefs(#[from] git::lineref::LineRefError),
-    /// We couldn't list branches because of an underlying error.
-    #[error("couldn't list branches for {owner}/{repo}")]
-    ListBranches {
+    /// We couldn't list refs because of an underlying error.
+    #[error("couldn't list refs for {slug}")]
+    ListRemoteRefs {
         #[source]
-        source: Box<Self>,
-        owner: String,
-        repo: String,
-    },
-    /// We couldn't list tags because of an underlying error.
-    #[error("couldn't list tags for {owner}/{repo}")]
-    ListTags {
-        #[source]
-        source: Box<Self>,
-        owner: String,
-        repo: String,
+        source: Arc<Self>,
+        slug: String,
     },
     /// An accessed repository is missing or private.
     #[error("can't access {owner}/{repo}: missing or you have no access")]
@@ -242,9 +226,6 @@ pub(crate) enum ClientError {
     /// GitHub sent an advisory pagination link without a usable cursor.
     #[error("invalid GitHub advisory pagination link")]
     InvalidAdvisoryPagination,
-    /// Any of the errors above, wrapped from concurrent contexts.
-    #[error(transparent)]
-    Inner(#[from] Arc<Self>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -305,16 +286,11 @@ impl<T: CacheManager> reqwest_middleware::Middleware for ChainedCache<T> {
     }
 }
 
-#[derive(Clone)]
-struct RemoteHead {
-    name: String,
-    oid: Oid,
-}
-
 /// A branch ("head") or tag reference.
+// TODO: Deduplicate this against `git::RemoteRef`.
 pub(crate) enum Ref {
-    Branch(Branch),
-    Tag(Tag),
+    Branch(RemoteRef),
+    Tag(RemoteRef),
 }
 
 impl Ref {
@@ -327,15 +303,13 @@ impl Ref {
 
     pub(crate) fn name(&self) -> &str {
         match self {
-            Self::Branch(branch) => &branch.name,
-            Self::Tag(tag) => &tag.name,
+            Self::Branch(reference) | Self::Tag(reference) => &reference.name,
         }
     }
 
-    pub(crate) fn commit(&self) -> &Oid {
+    pub(crate) fn commit(&self) -> OidRef<'_> {
         match self {
-            Self::Branch(branch) => &branch.commit.sha,
-            Self::Tag(tag) => &tag.commit.sha,
+            Self::Branch(reference) | Self::Tag(reference) => reference.oid.as_ref(),
         }
     }
 }
@@ -347,7 +321,7 @@ pub(crate) struct Client {
     token: GitHubToken,
     base_client: ClientWithMiddleware,
     api_client: ClientWithMiddleware,
-    ref_cache: MokaCache<String, Vec<RemoteHead>>,
+    ref_cache: MokaCache<String, Arc<RemoteRefs>>,
     gha_advisories: Arc<OnceCell<HashMap<String, Vec<Arc<Advisory>>>>>,
 }
 
@@ -478,20 +452,21 @@ impl Client {
             .ok_or_else(|| ClientError::GraphQL("response contained no data".into()))
     }
 
-    async fn list_refs(&self, slug: &Slug<'_>) -> Result<Vec<RemoteHead>, ClientError> {
-        let url = format!(
-            "https://{host}/{slug}.git/git-upload-pack",
-            host = self.host
-        );
+    #[instrument(skip(self))]
+    pub(crate) async fn list_refs(&self, slug: &Slug<'_>) -> Result<Arc<RemoteRefs>, ClientError> {
+        // Each client and its cache are bound to a single host.
+        self.ref_cache
+            .try_get_with_by_ref(slug.slug(), async {
+                let url = format!(
+                    "https://{host}/{slug}.git/git-upload-pack",
+                    host = self.host
+                );
 
-        let entry = self
-            .ref_cache
-            .entry(url.clone())
-            .or_try_insert_with(async {
                 // Build our `ls-refs` request.
                 // This effectively mimics what `git ls-remote` does under the hood.
                 // We additionally use the ref-prefix arguments to (hopefully) limit
                 // the server's response to only branches and tags.
+                // TODO: This should probably be abstracted in the `zizmor::git` module.
                 let mut req = vec![];
                 git::pktline::Packet::data("command=ls-refs\n".as_bytes())?.encode(&mut req)?;
                 git::pktline::Packet::data(format!("agent={}\n", ZIZMOR_AGENT).as_bytes())?
@@ -528,119 +503,14 @@ impl Client {
                     Err(e) => Err(e.into()),
                 }?;
 
-                let mut remote_refs = vec![];
                 let content = resp.bytes().await?;
-
-                for line_ref in git::lineref::LineRefIterator::new(content.as_ref()) {
-                    let line_ref = line_ref?;
-
-                    // We prefer the peeled object ID if present, since that
-                    // gives us the commit ID for annotated tags.
-                    remote_refs.push(RemoteHead {
-                        name: line_ref.ref_name.to_string(),
-                        oid: line_ref.peeled_oid.unwrap_or(line_ref.oid),
-                    });
-                }
-
-                Ok::<Vec<_>, ClientError>(remote_refs)
+                Ok::<_, ClientError>(Arc::new(RemoteRefs::parse(&content)?))
             })
-            .await;
-
-        match entry {
-            Ok(heads) => Ok(heads.into_value()),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    async fn list_branches_internal(&self, slug: &Slug<'_>) -> Result<Vec<Branch>, ClientError> {
-        self.list_refs(slug)
             .await
-            .map(|v| {
-                v.into_iter()
-                    .filter_map(|r| {
-                        r.name.strip_prefix("refs/heads/").map(|name| Branch {
-                            name: name.to_string(),
-                            commit: Commit { sha: r.oid },
-                        })
-                    })
-                    .collect()
+            .map_err(|source| ClientError::ListRemoteRefs {
+                source,
+                slug: slug.slug().to_owned(),
             })
-            .map_err(|e| ClientError::ListBranches {
-                source: e.into(),
-                owner: slug.owner().to_string(),
-                repo: slug.repo().to_string(),
-            })
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn list_branches(&self, slug: &Slug<'_>) -> Result<Vec<Branch>, ClientError> {
-        self.list_branches_internal(slug).await
-    }
-
-    async fn list_tags_internal(&self, slug: &Slug<'_>) -> Result<Vec<Tag>, ClientError> {
-        self.list_refs(slug)
-            .await
-            .map(|v| {
-                let mut tags: Vec<_> = v
-                    .into_iter()
-                    .filter_map(|r| {
-                        r.name.strip_prefix("refs/tags/").map(|name| Tag {
-                            name: name.to_string(),
-                            commit: Commit { sha: r.oid },
-                        })
-                    })
-                    .collect();
-
-                // Tags may point to a commit or an annotation.
-                // If we have an annotation, a tag suffixed with `^{}` holds the commit.
-                // See: https://www.kernel.org/pub/software/scm/git/docs/gitrevisions.html
-                let annotated_tags: HashSet<_> = tags
-                    .iter()
-                    .filter_map(|tag| tag.name.strip_suffix("^{}").map(|n| n.to_string()))
-                    .collect();
-                tags.retain_mut(|tag| {
-                    if let Some(stripped_name) = tag.name.strip_suffix("^{}") {
-                        tag.name = stripped_name.to_string();
-                        true
-                    } else {
-                        !annotated_tags.contains(&tag.name)
-                    }
-                });
-
-                tags
-            })
-            .map_err(|e| ClientError::ListTags {
-                source: e.into(),
-                owner: slug.owner().to_string(),
-                repo: slug.repo().to_string(),
-            })
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn list_tags(&self, slug: &Slug<'_>) -> Result<Vec<Tag>, ClientError> {
-        self.list_tags_internal(slug).await
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn has_branch(
-        &self,
-        slug: &Slug<'_>,
-        branch: &str,
-    ) -> Result<bool, ClientError> {
-        Ok(self
-            .list_branches_internal(slug)
-            .await?
-            .iter()
-            .any(|branch_ref| branch_ref.name == branch))
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn has_tag(&self, slug: &Slug<'_>, tag: &str) -> Result<bool, ClientError> {
-        Ok(self
-            .list_tags_internal(slug)
-            .await?
-            .iter()
-            .any(|tag_ref| tag_ref.name == tag))
     }
 
     /// Look up a Git reference, returning it if it exists.
@@ -656,21 +526,20 @@ impl Client {
         slug: &Slug<'_>,
         git_ref: &str,
     ) -> Result<Option<Ref>, ClientError> {
-        let branches = self.list_branches_internal(slug).await?;
-        let tags = self.list_tags_internal(slug).await?;
+        let refs = self.list_refs(slug).await?;
 
         tracing::debug!("Finding commit for reference {git_ref}");
 
         // GitHub Actions resolves branches before tags.
-        for branch in branches {
+        for branch in &refs.branches {
             if branch.name == git_ref {
-                return Ok(Some(Ref::Branch(branch)));
+                return Ok(Some(Ref::Branch(branch.clone())));
             }
         }
 
-        for tag in tags {
+        for tag in &refs.tags {
             if tag.name == git_ref {
-                return Ok(Some(Ref::Tag(tag)));
+                return Ok(Some(Ref::Tag(tag.clone())));
             }
         }
 
@@ -685,7 +554,7 @@ impl Client {
     pub(crate) async fn tag_oid_to_commit_oid(
         &self,
         slug: &Slug<'_>,
-        maybe_tag_oid: &Oid,
+        maybe_tag_oid: OidRef<'_>,
     ) -> Result<Option<Oid>, ClientError> {
         #[derive(Deserialize)]
         struct TagLookup {
@@ -710,12 +579,12 @@ impl Client {
             Tag,
         }
 
-        let mut next_tag_oid = maybe_tag_oid.clone();
+        let mut next_tag_oid = None;
         loop {
+            let tag_oid = next_tag_oid.as_ref().map_or(maybe_tag_oid, Oid::as_ref);
             let url = format!(
                 "{api_base}/repos/{slug}/git/tags/{tag_oid}",
                 api_base = self.api_base,
-                tag_oid = next_tag_oid
             );
 
             match self.api_client.get(url).send().await?.error_for_status() {
@@ -728,11 +597,11 @@ impl Client {
                         // Our tag is pointing at another tag; continue.
                         ReferentType::Tag => {
                             tracing::trace!(
-                                "{next_tag_oid} points to {next} ({next_tag})",
-                                next = lookup.object.sha,
+                                "{tag_oid} points to {next} ({next_tag})",
+                                next = lookup.object.sha.as_ref(),
                                 next_tag = lookup.tag
                             );
-                            next_tag_oid = lookup.object.sha;
+                            next_tag_oid = Some(lookup.object.sha);
                         }
                     }
                 }
@@ -749,13 +618,13 @@ impl Client {
         &self,
         slug: &Slug<'_>,
         subpath: Option<&str>,
-        oid: &Oid,
-    ) -> Result<Option<Tag>, ClientError> {
+        oid: OidRef<'_>,
+    ) -> Result<Option<String>, ClientError> {
         // This was once slow, but is now fast (enough) since we use
         // a raw Git `ls-refs` under the hood.
-        let tags = self.list_tags(slug).await?;
+        let refs = self.list_refs(slug).await?;
 
-        Ok(best_tag_for_oid(tags, subpath, oid))
+        Ok(best_tag_for_oid(&refs.tags, subpath, oid).map(|tag| tag.name.clone()))
     }
 
     #[instrument(skip(self))]
@@ -787,12 +656,11 @@ impl Client {
     pub(crate) async fn repo_exists(&self, slug: &Slug<'_>) -> Result<bool, ClientError> {
         match self.list_refs(slug).await {
             Ok(_) => Ok(true),
-            Err(ClientError::Inner(inner))
-                if matches!(inner.as_ref(), ClientError::RepoMissingOrPrivate { .. }) =>
+            Err(ClientError::ListRemoteRefs { source, .. })
+                if matches!(source.as_ref(), ClientError::RepoMissingOrPrivate { .. }) =>
             {
                 Ok(false)
             }
-            Err(ClientError::RepoMissingOrPrivate { .. }) => Ok(false),
             Err(e) => Err(e),
         }
     }
@@ -1177,26 +1045,6 @@ impl Client {
     }
 }
 
-/// A single branch, as returned by GitHub's branches endpoints.
-///
-/// This model is intentionally incomplete.
-///
-/// See <https://docs.github.com/en/rest/branches/branches?apiVersion=2022-11-28>.
-#[derive(Clone)]
-pub(crate) struct Branch {
-    pub(crate) name: String,
-    pub(crate) commit: Commit,
-}
-
-/// A single tag, as returned by GitHub's tags endpoints.
-///
-/// This model is intentionally incomplete.
-#[derive(Clone)]
-pub(crate) struct Tag {
-    pub(crate) name: String,
-    pub(crate) commit: Commit,
-}
-
 /// Pick the tag that best describes `commit` for the action at `subpath`.
 ///
 /// This involves two heuristics:
@@ -1223,7 +1071,11 @@ pub(crate) struct Tag {
 ///
 /// Put together, we prefer the longest tag that has a matching prefix,
 /// followed by a tag that has a matching prefix, followed by any longest tag.
-fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &Oid) -> Option<Tag> {
+fn best_tag_for_oid<'a>(
+    tags: &'a [RemoteRef],
+    subpath: Option<&str>,
+    oid: OidRef<'_>,
+) -> Option<&'a RemoteRef> {
     // Heuristic: `owner/repo/stash/save` might be released as either `save/vX.Y.Z`
     // or `stash/save/vX.Y.Z`.
     let preferred_prefixes = subpath.map(|subpath| {
@@ -1231,8 +1083,8 @@ fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &Oid) -> Option<
         [subpath, leaf]
     });
 
-    tags.into_iter()
-        .filter(|tag| tag.commit.sha == *oid)
+    tags.iter()
+        .filter(|tag| tag.oid.as_ref() == oid)
         .max_by_key(|tag| {
             let is_preferred = match preferred_prefixes.as_ref() {
                 Some(prefixes) => prefixes.iter().any(|prefix| {
@@ -1248,15 +1100,6 @@ fn best_tag_for_oid(tags: Vec<Tag>, subpath: Option<&str>, oid: &Oid) -> Option<
             // specific version (`v1.2.3` rather than `v1`).
             (is_preferred, tag.name.len())
         })
-}
-
-/// A single commit, as returned by GitHub's commits endpoints.
-///
-/// This model is intentionally incomplete.
-#[derive(Clone)]
-pub(crate) struct Commit {
-    /// The commit's object ID.
-    pub(crate) sha: Oid,
 }
 
 /// The response structure from GitHub's undocumented `branch_commits` API.
@@ -1361,38 +1204,36 @@ impl VulnerablePackage {
 #[cfg(test)]
 mod tests {
     use crate::{
-        git::Oid,
-        github::{Client, Commit, GitHubHost, GitHubToken, Tag, best_tag_for_oid},
+        git::{OidRef, RemoteRef},
+        github::{Client, GitHubHost, GitHubToken, best_tag_for_oid},
         models::repo_ref::Slug,
     };
 
     #[test]
     fn test_best_tag_for_commit() {
-        fn tags(names: &[(&str, &Oid)]) -> Vec<Tag> {
+        fn tags(names: &[(&str, OidRef<'_>)]) -> Vec<RemoteRef> {
             names
                 .iter()
-                .map(|(name, oid)| Tag {
+                .map(|(name, oid)| RemoteRef {
                     name: (*name).into(),
-                    commit: Commit {
-                        sha: (*oid).clone(),
-                    },
+                    oid: oid.into_owned(),
                 })
                 .collect()
         }
 
-        let foo_oid = Oid::parse("f1d2d2f924e986ac86fdf7b36c94bcdf32beec15").unwrap();
-        let bar_oid = Oid::parse("e242ed3bffccdf271b7fbaf34ed72d089537b42f").unwrap();
-        let baz_oid = Oid::parse("6eadeac2dade6347e87c0d24fd455feffa7069f0").unwrap();
+        let foo_oid = OidRef::parse("f1d2d2f924e986ac86fdf7b36c94bcdf32beec15").unwrap();
+        let bar_oid = OidRef::parse("e242ed3bffccdf271b7fbaf34ed72d089537b42f").unwrap();
+        let baz_oid = OidRef::parse("6eadeac2dade6347e87c0d24fd455feffa7069f0").unwrap();
 
         // A monorepo of actions, where every action is tagged under its own prefix
         // and all of them happen to share a commit.
         let monorepo = [
-            ("allowlist-check/v1", &foo_oid),
-            ("allowlist-check/v1.0.0", &foo_oid),
-            ("restore/v1", &foo_oid),
-            ("restore/v1.0.0", &foo_oid),
-            ("save/v1", &foo_oid),
-            ("save/v1.0.0", &foo_oid),
+            ("allowlist-check/v1", foo_oid),
+            ("allowlist-check/v1.0.0", foo_oid),
+            ("restore/v1", foo_oid),
+            ("restore/v1.0.0", foo_oid),
+            ("save/v1", foo_oid),
+            ("save/v1.0.0", foo_oid),
         ];
 
         for (subpath, expected) in [
@@ -1404,7 +1245,7 @@ mod tests {
             (Some("allowlist-check"), "allowlist-check/v1.0.0"),
         ] {
             assert_eq!(
-                best_tag_for_oid(tags(&monorepo), subpath, &foo_oid)
+                best_tag_for_oid(&tags(&monorepo), subpath, foo_oid)
                     .unwrap()
                     .name,
                 expected
@@ -1413,34 +1254,34 @@ mod tests {
 
         // Nothing names this action, so a sibling is better than no suggestion at all.
         assert_eq!(
-            best_tag_for_oid(tags(&monorepo), Some("pelican"), &foo_oid)
+            best_tag_for_oid(&tags(&monorepo), Some("pelican"), foo_oid)
                 .unwrap()
                 .name,
             "allowlist-check/v1.0.0"
         );
 
         // Ordinary repositories are unaffected: longest tag at the commit still wins.
-        let plain = [("v1", &foo_oid), ("v1.2.3", &foo_oid), ("v2.0.0", &bar_oid)];
+        let plain = [("v1", foo_oid), ("v1.2.3", foo_oid), ("v2.0.0", bar_oid)];
         assert_eq!(
-            best_tag_for_oid(tags(&plain), None, &foo_oid).unwrap().name,
+            best_tag_for_oid(&tags(&plain), None, foo_oid).unwrap().name,
             "v1.2.3"
         );
         assert_eq!(
-            best_tag_for_oid(tags(&plain), Some("sub"), &foo_oid)
+            best_tag_for_oid(&tags(&plain), Some("sub"), foo_oid)
                 .unwrap()
                 .name,
             "v1.2.3"
         );
 
         // A root action prefers an unprefixed tag over a subdirectory action's.
-        let mixed = [("v1.0.0", &foo_oid), ("some-action/v1.0.0", &foo_oid)];
+        let mixed = [("v1.0.0", foo_oid), ("some-action/v1.0.0", foo_oid)];
         assert_eq!(
-            best_tag_for_oid(tags(&mixed), None, &foo_oid).unwrap().name,
+            best_tag_for_oid(&tags(&mixed), None, foo_oid).unwrap().name,
             "v1.0.0"
         );
 
         // Tags on other commits are never considered.
-        assert!(best_tag_for_oid(tags(&plain), None, &baz_oid).is_none());
+        assert!(best_tag_for_oid(&tags(&plain), None, baz_oid).is_none());
     }
 
     #[test]
@@ -1510,59 +1351,20 @@ mod tests {
 
         let slug = Slug::parse("woodruffw-experiments/zizmor-recursive-tags").unwrap();
 
-        // No hop: 3fdd4fca8fc76b254cefefca92381c41b28d1f0d is already a
-        // commit OID, so we get `Ok(None)`.
-        assert_eq!(
-            client
-                .tag_oid_to_commit_oid(
-                    &slug,
-                    &Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
-                )
-                .await
-                .unwrap(),
-            None
-        );
-
-        // One hop: 06f9d47abf340b709b412900a7b3ce33557d32b5 (v1.0.0) points directly
-        // at commit 3fdd4fca8fc76b254cefefca92381c41b28d1f0d.
-        assert_eq!(
-            client
-                .tag_oid_to_commit_oid(
-                    &slug,
-                    &Oid::Sha1("06f9d47abf340b709b412900a7b3ce33557d32b5".into())
-                )
-                .await
-                .unwrap(),
-            Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()))
-        );
-
-        // Two hops: bcb36f3d551340e11b88c376e74e8ae77fc6cf0b (v1.0) points at
-        // 06f9d47abf340b709b412900a7b3ce33557d32b5 (v1.0.0), which points at
-        // 3fdd4fca8fc76b254cefefca92381.
-        assert_eq!(
-            client
-                .tag_oid_to_commit_oid(
-                    &slug,
-                    &Oid::Sha1("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b".into())
-                )
-                .await
-                .unwrap(),
-            Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()))
-        );
-
-        // Three hops: 1accca34bff60347d96faaf713d328ca1250d37b (v1) points at
-        // bcb36f3d551340e11b88c376e74e8ae77fc6cf0b (v1.0), which points at
-        // 06f9d47abf340b709b412900a7b3ce33557d32b5 (v1.0.0), which points at
-        // 3fdd4fca8fc76b254cefefca92381c41b.
-        assert_eq!(
-            client
-                .tag_oid_to_commit_oid(
-                    &slug,
-                    &Oid::Sha1("1accca34bff60347d96faaf713d328ca1250d37b".into())
-                )
-                .await
-                .unwrap(),
-            Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into()))
-        );
+        let commit = OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap();
+        for (input, expected) in [
+            // No hop: the commit itself is not a tag.
+            (commit.as_str(), None),
+            // One hop: v1.0.0 points directly at the commit.
+            ("06f9d47abf340b709b412900a7b3ce33557d32b5", Some(commit)),
+            // Two hops: v1.0 points at v1.0.0.
+            ("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b", Some(commit)),
+            // Three hops: v1 points at v1.0.
+            ("1accca34bff60347d96faaf713d328ca1250d37b", Some(commit)),
+        ] {
+            let oid = OidRef::parse(input).unwrap();
+            let result = client.tag_oid_to_commit_oid(&slug, oid).await.unwrap();
+            assert_eq!(result.as_ref().map(|oid| oid.as_ref()), expected);
+        }
     }
 }

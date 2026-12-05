@@ -13,7 +13,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Severity, location::Locatable as _},
-    git::Oid,
+    git::{Oid, OidRef, RemoteRefs},
     github::{self, ComparisonStatus},
     models::{
         StepCommon as _,
@@ -84,18 +84,17 @@ impl ImpostorCommit {
     ///    Git backend directly, not the REST API), at least compared to a REST API roundtrip.
     async fn fastest_path_impostor_check(
         &self,
-        tags: &[github::Tag],
-        branches: &[github::Branch],
-        candidate_oid: &Oid,
+        refs: &RemoteRefs,
+        candidate_oid: OidRef<'_>,
     ) -> Result<IntermediateDetermination, AuditError> {
-        for tag in tags {
-            if tag.commit.sha == *candidate_oid {
+        for tag in &refs.tags {
+            if tag.oid.as_ref() == candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
 
-        for branch in branches {
-            if branch.commit.sha == *candidate_oid {
+        for branch in &refs.branches {
+            if branch.oid.as_ref() == candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
@@ -113,7 +112,7 @@ impl ImpostorCommit {
     async fn fast_path_impostor_check(
         &self,
         slug: &Slug<'_>,
-        candidate_oid: &Oid,
+        candidate_oid: OidRef<'_>,
     ) -> IntermediateDetermination {
         match self
             .client
@@ -138,12 +137,11 @@ impl ImpostorCommit {
     async fn combined_fast_paths_impostor_check(
         &self,
         slug: &Slug<'_>,
-        tags: &[github::Tag],
-        branches: &[github::Branch],
-        candidate_oid: &Oid,
+        refs: &RemoteRefs,
+        candidate_oid: OidRef<'_>,
     ) -> Result<IntermediateDetermination, AuditError> {
         match self
-            .fastest_path_impostor_check(tags, branches, candidate_oid)
+            .fastest_path_impostor_check(refs, candidate_oid)
             .await?
         {
             IntermediateDetermination::Indeterminate => {
@@ -163,11 +161,10 @@ impl ImpostorCommit {
     async fn slow_path_impostor_check(
         &self,
         slug: &Slug<'_>,
-        tags: &[github::Tag],
-        branches: &[github::Branch],
-        candidate_oid: &Oid,
+        refs: &RemoteRefs,
+        candidate_oid: OidRef<'_>,
     ) -> Result<IntermediateDetermination, AuditError> {
-        for branch in branches {
+        for branch in &refs.branches {
             if self
                 .named_ref_contains_commit(
                     slug,
@@ -180,7 +177,7 @@ impl ImpostorCommit {
             }
         }
 
-        for tag in tags {
+        for tag in &refs.tags {
             if self
                 .named_ref_contains_commit(
                     slug,
@@ -208,7 +205,7 @@ impl ImpostorCommit {
         };
 
         // If there's no ref or the ref is not a commit, there's nothing to impersonate.
-        let Some(initial_candidate_oid) = &repo_ref.oid() else {
+        let Some(initial_candidate_oid) = repo_ref.oid() else {
             return Ok(false);
         };
 
@@ -219,12 +216,9 @@ impl ImpostorCommit {
         // as a tag OID, try the fast paths again, and then only fall through
         // to the slow path after that.
 
-        let tags = self.client.list_tags(&slug).await.map_err(Self::err)?;
-
-        let branches = self.client.list_branches(&slug).await.map_err(Self::err)?;
-
+        let refs = self.client.list_refs(&slug).await.map_err(Self::err)?;
         match self
-            .combined_fast_paths_impostor_check(&slug, &tags, &branches, initial_candidate_oid)
+            .combined_fast_paths_impostor_check(&slug, &refs, initial_candidate_oid)
             .await?
         {
             IntermediateDetermination::NotImpostor => return Ok(false),
@@ -237,21 +231,20 @@ impl ImpostorCommit {
         // If our first set of fast paths didn't work then `initial_candidate_oid`
         // might actually be a tag OID, so we need to peel it to find the real
         // underlying commit OID for the checks below.
-        let final_candidate_oid: Oid = match self
+        let peeled_oid = self
             .client
             .tag_oid_to_commit_oid(&slug, initial_candidate_oid)
             .await
-            .map_err(Self::err)?
-        {
-            Some(oid) => oid,
-            None => initial_candidate_oid.clone(),
-        };
+            .map_err(Self::err)?;
+        let final_candidate_oid = peeled_oid
+            .as_ref()
+            .map_or(initial_candidate_oid, Oid::as_ref);
 
         // At this point we definitely have a commit OID, so try the fast
         // paths again if the OID has changed.
-        if *initial_candidate_oid != final_candidate_oid {
+        if initial_candidate_oid != final_candidate_oid {
             match self
-                .combined_fast_paths_impostor_check(&slug, &tags, &branches, &final_candidate_oid)
+                .combined_fast_paths_impostor_check(&slug, &refs, final_candidate_oid)
                 .await?
             {
                 IntermediateDetermination::NotImpostor => return Ok(false),
@@ -263,7 +256,7 @@ impl ImpostorCommit {
         }
 
         match self
-            .slow_path_impostor_check(&slug, &tags, &branches, &final_candidate_oid)
+            .slow_path_impostor_check(&slug, &refs, final_candidate_oid)
             .await?
         {
             IntermediateDetermination::NotImpostor => Ok(false),

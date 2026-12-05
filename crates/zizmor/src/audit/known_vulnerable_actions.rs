@@ -5,6 +5,8 @@
 //!
 //! See: <https://docs.github.com/en/rest/security-advisories/global-advisories?apiVersion=2022-11-28>
 
+use std::borrow::Cow;
+
 use anyhow::anyhow;
 use github_actions_models::common::{RepositoryUses, Uses};
 
@@ -43,7 +45,7 @@ impl KnownVulnerableActions {
             return Ok(vec![]);
         };
 
-        let version = match &repo_ref.rev() {
+        let version = match repo_ref.rev() {
             // If `uses` is pinned to a symbolic ref, we need to perform
             // feats of heroism to figure out what's going on.
             // In the "happy" case the symbolic ref is an exact version tag,
@@ -78,12 +80,12 @@ impl KnownVulnerableActions {
                     .await
                     .map_err(Self::err)?
                 {
-                    Some(tag) => tag.name,
+                    Some(tag) => Cow::Owned(tag),
                     // Somehow we've round-tripped through a commit and ended
                     // up without a tag, which suggests we went
                     // `branch -> OID -> {no tag}`. In that case just use our
                     // original ref, since it's the best we have.
-                    None => git_ref.to_string(),
+                    None => Cow::Borrowed(git_ref),
                 }
             }
             // If `uses` is pinned to an OID, we need to find the
@@ -97,7 +99,7 @@ impl KnownVulnerableActions {
                     .await
                     .map_err(Self::err)?
                 {
-                    Some(tag) => tag.name,
+                    Some(tag) => Cow::Owned(tag),
                     // No corresponding tag means the user is maybe doing something
                     // weird, like using a commit ref off of a branch that isn't
                     // also tagged. Probably not good, but also not something
@@ -148,23 +150,28 @@ impl KnownVulnerableActions {
     async fn create_upgrade_fix<'doc>(
         &self,
         uses: &RepositoryUses,
-        target_version: String,
+        target_version: &str,
         step: &impl StepCommon<'doc>,
     ) -> Result<Fix<'doc>, AuditError> {
-        let mut uses_slug = format!("{}/{}", uses.owner(), uses.repo());
-        if let Some(subpath) = &uses.subpath() {
-            uses_slug.push_str(&format!("/{subpath}"));
-        }
-
-        let (bare_version, prefixed_version) = if let Some(bare) = target_version.strip_prefix('v')
-        {
-            (bare.into(), target_version)
-        } else {
-            let prefixed = format!("v{target_version}");
-            (target_version, prefixed)
+        let uses_slug = match uses.subpath() {
+            Some(subpath) => Cow::Owned(format!("{}/{subpath}", uses.slug())),
+            None => Cow::Borrowed(uses.slug()),
         };
 
-        match uses.oid().is_some() {
+        let hash_pinned = uses.oid().is_some();
+        let bare_version = target_version.strip_prefix('v').unwrap_or(target_version);
+        // For symbolic refs, we don't know a priori whether the new tag should
+        // be prefixed with `v`. We match the style of the current `uses` clause
+        // without making a GitHub API lookup.
+        let preferred_version = if !hash_pinned && !uses.git_ref().starts_with('v') {
+            Cow::Borrowed(bare_version)
+        } else if target_version.starts_with('v') {
+            Cow::Borrowed(target_version)
+        } else {
+            Cow::Owned(format!("v{target_version}"))
+        };
+
+        match hash_pinned {
             // If `uses` is pinned to a commit, then we need two patches:
             // one to change the `uses` clause to the new version,
             // and another to replace any existing version comment.
@@ -175,16 +182,15 @@ impl KnownVulnerableActions {
                 // convention or not, so we have to try both.
                 // We try the prefixed version first, since we expect it
                 // to be more common.
-
                 let target_ref = match self
                     .client
-                    .lookup_ref(&uses.into(), &prefixed_version)
+                    .lookup_ref(&uses.into(), &preferred_version)
                     .await
                 {
                     Ok(Some(commit_ref)) => Some(commit_ref),
                     Ok(None) | Err(_) => self
                         .client
-                        .lookup_ref(&uses.into(), &bare_version)
+                        .lookup_ref(&uses.into(), bare_version)
                         .await
                         .map_err(Self::err)?,
                 }
@@ -226,19 +232,9 @@ impl KnownVulnerableActions {
             // If `uses` is pinned to a symbolic ref, we only need to perform
             // a single patch.
             false => {
-                // Like above, we don't know a priori whether the new tag should be
-                // prefixed with `v` or not. Instead of trying to figure it out
-                // via the GitHub API, we match the style of the current `uses`
-                // clause.
-                let target_version_tag = if uses.git_ref().starts_with('v') {
-                    prefixed_version
-                } else {
-                    bare_version
-                };
-
-                let new_uses_value = format!("{uses_slug}@{target_version_tag}");
+                let new_uses_value = format!("{uses_slug}@{preferred_version}");
                 Ok(Fix {
-                    title: format!("upgrade {uses_slug} to {target_version_tag}"),
+                    title: format!("upgrade {uses_slug} to {preferred_version}"),
                     key: step.location().key,
                     disposition: Default::default(),
                     patches: vec![Patch {
@@ -289,7 +285,7 @@ impl KnownVulnerableActions {
             // and only apply the highest one. This would be moderately annoying
             // to do, since we'd have to decide which finding to attach that
             // fix to.
-            if let Some(first_patched_version) = first_patched_version
+            if let Some(first_patched_version) = first_patched_version.as_deref()
                 && let Ok(fix) = self
                     .create_upgrade_fix(uses, first_patched_version, step)
                     .await

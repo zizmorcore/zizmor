@@ -6,7 +6,7 @@ use pre_commit_models::config::{RemoteRepo, Scp};
 use url::Url;
 
 use crate::{
-    git::{Oid, Rev},
+    git::{OidRef, Rev},
     models::uses::RepositoryUsesPattern,
     utils::once::warn_once,
 };
@@ -192,17 +192,20 @@ impl<'doc> RepoRef<'doc> {
         }
     }
 
+    fn git_ref(&self) -> &'doc str {
+        match self {
+            RepoRef::Uses(uses) => uses.git_ref(),
+            RepoRef::Url { git_ref, .. } | RepoRef::Scp { git_ref, .. } => git_ref,
+        }
+    }
+
     /// Return this repository reference's Git revision.
     ///
     /// This might be a Git "ref" i.e. a pointer like a branch or tag
     /// name, or it might be an OID i.e. a hash for a commit or an
     /// annotated tag.
-    pub(crate) fn rev(&self) -> Rev {
-        Rev::parse(match self {
-            RepoRef::Uses(uses) => uses.git_ref(),
-            RepoRef::Url { git_ref, .. } => git_ref,
-            RepoRef::Scp { git_ref, .. } => git_ref,
-        })
+    pub(crate) fn rev(&self) -> Rev<'doc> {
+        Rev::parse(self.git_ref())
     }
 
     /// Returns whether this repository reference's
@@ -214,16 +217,13 @@ impl<'doc> RepoRef<'doc> {
         self.oid().is_some()
     }
 
-    /// Returns this repository reference's [`GitOid`] if it has one.
-    pub(crate) fn oid(&self) -> Option<Oid> {
-        match self.rev() {
-            Rev::Oid(oid) => Some(oid),
-            Rev::Ref(_) => None,
-        }
+    /// Returns this repository reference's [`OidRef`] if it has one.
+    pub(crate) fn oid(&self) -> Option<OidRef<'doc>> {
+        OidRef::parse(self.git_ref())
     }
 
     /// Return this repository reference's symbolic Git ref if it has one.
-    pub(crate) fn r#ref(&self) -> Option<Box<str>> {
+    pub(crate) fn r#ref(&self) -> Option<&'doc str> {
         match self.rev() {
             Rev::Ref(r#ref) => Some(r#ref),
             Rev::Oid(_) => None,

@@ -1,14 +1,14 @@
 //! Direct "line ref" parsing for Git references.
 //!
 //! This builds on top of the pkt-line protocol implementation in
-//! [`pktline`](crate::github::pktline) to parse Git references
+//! [`pktline`](crate::git::pktline) to parse Git references
 //! directly from a Git server's reference list advertisement
 //! (over the "smart" HTTP protocol + Git v2 protocol).
 
 use thiserror::Error;
 
 use crate::{
-    git::{Oid, pktline},
+    git::{OidRef, pktline},
     utils::once::static_regex,
 };
 
@@ -58,11 +58,11 @@ pub(crate) enum LineRefError {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LineRef<'a> {
     /// The object ID (SHA-1 or SHA-256) that the ref points to.
-    pub(crate) oid: Oid,
+    pub(crate) oid: OidRef<'a>,
     /// The full ref name, e.g. `refs/heads/main` or `refs/tags/v1.0.0`.
     pub(crate) ref_name: &'a str,
     /// The peeled object ID, if the ref has a `peeled` attribute.
-    pub(crate) peeled_oid: Option<Oid>,
+    pub(crate) peeled_oid: Option<OidRef<'a>>,
 }
 
 impl<'a> LineRef<'a> {
@@ -107,7 +107,7 @@ impl<'a> LineRef<'a> {
         Ok(Self {
             oid: captures
                 .name("obj_id")
-                .and_then(|obj_id| Oid::parse(obj_id.as_str()))
+                .and_then(|obj_id| OidRef::parse(obj_id.as_str()))
                 .expect("internal error: mandatory capture missing from lineref pattern"),
             ref_name: captures
                 .name("ref_name")
@@ -115,7 +115,7 @@ impl<'a> LineRef<'a> {
                 .as_str(),
             peeled_oid: captures
                 .name("peeled_obj_id")
-                .and_then(|obj_id| Oid::parse(obj_id.as_str())),
+                .and_then(|obj_id| OidRef::parse(obj_id.as_str())),
         })
     }
 }
@@ -180,34 +180,40 @@ mod tests {
             refs,
             &[
                 LineRef {
-                    oid: Oid::Sha1("ac7cfa9fb7b5d6c417847e49e375aae20819a06f".into()),
+                    oid: OidRef::parse("ac7cfa9fb7b5d6c417847e49e375aae20819a06f").unwrap(),
                     ref_name: "HEAD",
                     peeled_oid: None,
                 },
                 LineRef {
-                    oid: Oid::Sha1("ac7cfa9fb7b5d6c417847e49e375aae20819a06f".into()),
+                    oid: OidRef::parse("ac7cfa9fb7b5d6c417847e49e375aae20819a06f").unwrap(),
                     ref_name: "refs/heads/main",
                     peeled_oid: None,
                 },
                 LineRef {
-                    oid: Oid::Sha1("3e793ac5aba04cf8157e52e796de2d808f800039".into()),
+                    oid: OidRef::parse("3e793ac5aba04cf8157e52e796de2d808f800039").unwrap(),
                     ref_name: "refs/pull/1/head",
                     peeled_oid: None,
                 },
                 LineRef {
-                    oid: Oid::Sha1("1accca34bff60347d96faaf713d328ca1250d37b".into()),
+                    oid: OidRef::parse("1accca34bff60347d96faaf713d328ca1250d37b").unwrap(),
                     ref_name: "refs/tags/v1",
-                    peeled_oid: Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())),
+                    peeled_oid: Some(
+                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                    ),
                 },
                 LineRef {
-                    oid: Oid::Sha1("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b".into()),
+                    oid: OidRef::parse("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b").unwrap(),
                     ref_name: "refs/tags/v1.0",
-                    peeled_oid: Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())),
+                    peeled_oid: Some(
+                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                    ),
                 },
                 LineRef {
-                    oid: Oid::Sha1("06f9d47abf340b709b412900a7b3ce33557d32b5".into()),
+                    oid: OidRef::parse("06f9d47abf340b709b412900a7b3ce33557d32b5").unwrap(),
                     ref_name: "refs/tags/v1.0.0",
-                    peeled_oid: Some(Oid::Sha1("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())),
+                    peeled_oid: Some(
+                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                    ),
                 },
             ]
         )
