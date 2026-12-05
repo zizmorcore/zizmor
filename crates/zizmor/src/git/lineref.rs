@@ -1,13 +1,16 @@
 //! Direct "line ref" parsing for Git references.
 //!
 //! This builds on top of the pkt-line protocol implementation in
-//! [`pktline`](crate::github::pktline) to parse Git references
+//! [`pktline`](crate::git::pktline) to parse Git references
 //! directly from a Git server's reference list advertisement
 //! (over the "smart" HTTP protocol + Git v2 protocol).
 
 use thiserror::Error;
 
-use crate::{github::pktline, utils::once::static_regex};
+use crate::{
+    git::{OidRef, pktline},
+    utils::once::static_regex,
+};
 
 // A regex pattern for parsing Git line refs.
 //
@@ -18,14 +21,20 @@ static_regex!(
     LINE_REF_PATTERN,
     r#"(?x)                    # verbose mode
         ^                          # start of string
-        (?P<obj_id>[0-9a-f]{40} )  # object ID
+        (?P<obj_id>
+          [0-9a-f]{40}             # object ID (SHA-1)
+          |                        # or
+          [0-9a-f]{64}             # object ID (SHA-2)
+        )
         (?-x: )                    # single space (temporarily disable verbose)
         (?P<ref_name>\S+)          # ref name
         (                          # start optional peeled group
           (?-x: )                  # space
           peeled:                  # 'peeled:' label
           (?P<peeled_obj_id>
-            [0-9a-f]{40}           # peeled object ID
+            [0-9a-f]{40}           # peeled object ID (SHA-1)
+            |                      # or
+            [0-9a-f]{64}           # peeled object ID (SHA-2)
           )
         )?                         # end optional peeled group
         $                          # end of string
@@ -49,11 +58,11 @@ pub(crate) enum LineRefError {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LineRef<'a> {
     /// The object ID (SHA-1 or SHA-256) that the ref points to.
-    pub(crate) obj_id: &'a str,
+    pub(crate) oid: OidRef<'a>,
     /// The full ref name, e.g. `refs/heads/main` or `refs/tags/v1.0.0`.
     pub(crate) ref_name: &'a str,
     /// The peeled object ID, if the ref has a `peeled` attribute.
-    pub(crate) peeled_obj_id: Option<&'a str>,
+    pub(crate) peeled_oid: Option<OidRef<'a>>,
 }
 
 impl<'a> LineRef<'a> {
@@ -96,15 +105,17 @@ impl<'a> LineRef<'a> {
             })?;
 
         Ok(Self {
-            obj_id: captures
+            oid: captures
                 .name("obj_id")
-                .expect("internal error: mandatory capture missing from lineref pattern")
-                .as_str(),
+                .and_then(|obj_id| OidRef::parse(obj_id.as_str()))
+                .expect("internal error: mandatory capture missing from lineref pattern"),
             ref_name: captures
                 .name("ref_name")
                 .expect("internal error: mandatory capture missing from lineref pattern")
                 .as_str(),
-            peeled_obj_id: captures.name("peeled_obj_id").map(|m| m.as_str()),
+            peeled_oid: captures
+                .name("peeled_obj_id")
+                .and_then(|obj_id| OidRef::parse(obj_id.as_str())),
         })
     }
 }
@@ -169,34 +180,40 @@ mod tests {
             refs,
             &[
                 LineRef {
-                    obj_id: "ac7cfa9fb7b5d6c417847e49e375aae20819a06f",
+                    oid: OidRef::parse("ac7cfa9fb7b5d6c417847e49e375aae20819a06f").unwrap(),
                     ref_name: "HEAD",
-                    peeled_obj_id: None,
+                    peeled_oid: None,
                 },
                 LineRef {
-                    obj_id: "ac7cfa9fb7b5d6c417847e49e375aae20819a06f",
+                    oid: OidRef::parse("ac7cfa9fb7b5d6c417847e49e375aae20819a06f").unwrap(),
                     ref_name: "refs/heads/main",
-                    peeled_obj_id: None,
+                    peeled_oid: None,
                 },
                 LineRef {
-                    obj_id: "3e793ac5aba04cf8157e52e796de2d808f800039",
+                    oid: OidRef::parse("3e793ac5aba04cf8157e52e796de2d808f800039").unwrap(),
                     ref_name: "refs/pull/1/head",
-                    peeled_obj_id: None,
+                    peeled_oid: None,
                 },
                 LineRef {
-                    obj_id: "1accca34bff60347d96faaf713d328ca1250d37b",
+                    oid: OidRef::parse("1accca34bff60347d96faaf713d328ca1250d37b").unwrap(),
                     ref_name: "refs/tags/v1",
-                    peeled_obj_id: Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d"),
+                    peeled_oid: Some(
+                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                    ),
                 },
                 LineRef {
-                    obj_id: "bcb36f3d551340e11b88c376e74e8ae77fc6cf0b",
+                    oid: OidRef::parse("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b").unwrap(),
                     ref_name: "refs/tags/v1.0",
-                    peeled_obj_id: Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d"),
+                    peeled_oid: Some(
+                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                    ),
                 },
                 LineRef {
-                    obj_id: "06f9d47abf340b709b412900a7b3ce33557d32b5",
+                    oid: OidRef::parse("06f9d47abf340b709b412900a7b3ce33557d32b5").unwrap(),
                     ref_name: "refs/tags/v1.0.0",
-                    peeled_obj_id: Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d"),
+                    peeled_oid: Some(
+                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                    ),
                 },
             ]
         )

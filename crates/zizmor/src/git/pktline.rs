@@ -229,7 +229,7 @@ impl<'a> Iterator for PacketIterator<'a> {
 mod tests {
     use core::panic;
 
-    use crate::github::pktline::{Data, MAX_DATA_LEN, Packet};
+    use super::{Data, MAX_DATA_LEN, Packet};
 
     #[test]
     fn test_data_size_invariant() {

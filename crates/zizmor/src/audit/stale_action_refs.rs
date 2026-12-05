@@ -31,15 +31,15 @@ audit_meta!(
 
 impl StaleActionRefs {
     async fn is_stale_action_ref(&self, uses: &RepositoryUses) -> Result<bool, AuditError> {
-        let tag = match uses.commit_ref() {
-            Some(commit_ref) => self
-                .client
-                .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_ref)
-                .await
-                .map_err(Self::err)?,
-            None => return Ok(false),
+        let Some(oid) = uses.oid() else {
+            return Ok(false);
         };
-        Ok(tag.is_none())
+        let refs = self
+            .client
+            .list_refs(&uses.into())
+            .await
+            .map_err(Self::err)?;
+        Ok(!refs.tags.iter().any(|tag| tag.oid.as_ref() == oid))
     }
 
     async fn process_uses<'a, 'doc, S>(

@@ -10,7 +10,10 @@ use github_actions_models::common::RepositoryUses;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::models::repo_ref::{RepoRef, Slug};
+use crate::{
+    git::OidRef,
+    models::repo_ref::{RepoRef, Slug},
+};
 
 /// Matches all variants of [`RepositoryUsesPattern`] except `*`.
 ///
@@ -250,14 +253,11 @@ pub(crate) trait RepositoryUsesExt {
     /// See [`RepoRef::matches`].
     fn matches(&self, pattern: &str) -> bool;
 
-    /// See [`RepoRef::ref_is_commit`].
-    fn ref_is_commit(&self) -> bool;
+    /// See [`RepoRef::oid`].
+    fn oid(&self) -> Option<OidRef<'_>>;
 
-    /// See [`RepoRef::commit_ref`].
-    fn commit_ref(&self) -> Option<&str>;
-
-    /// See [`RepoRef::symbolic_ref`].
-    fn symbolic_ref(&self) -> Option<&str>;
+    /// See [`RepoRef::r#ref`].
+    fn r#ref(&self) -> Option<&str>;
 }
 
 impl RepositoryUsesExt for RepositoryUses {
@@ -265,16 +265,12 @@ impl RepositoryUsesExt for RepositoryUses {
         RepoRef::from(self).matches(template)
     }
 
-    fn ref_is_commit(&self) -> bool {
-        RepoRef::from(self).ref_is_commit()
+    fn oid(&self) -> Option<OidRef<'_>> {
+        RepoRef::from(self).oid()
     }
 
-    fn commit_ref(&self) -> Option<&str> {
-        RepoRef::from(self).commit_ref()
-    }
-
-    fn symbolic_ref(&self) -> Option<&str> {
-        RepoRef::from(self).symbolic_ref()
+    fn r#ref(&self) -> Option<&str> {
+        RepoRef::from(self).r#ref()
     }
 }
 

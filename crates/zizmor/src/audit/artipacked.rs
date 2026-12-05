@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use github_actions_models::common::{
     EnvValue, RepositoryUses, Uses,
@@ -10,8 +10,12 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Fix, Persona, Severity, location::Routable as _},
+    git::Rev,
     github::{Client, ClientError},
-    models::{StepBodyCommon, StepCommon, uses::RepositoryUsesExt as _, version::Version},
+    models::{
+        StepBodyCommon, StepCommon, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
+        version::Version,
+    },
     state::AuditState,
     utils::split_patterns,
 };
@@ -44,21 +48,21 @@ impl Artipacked {
         &self,
         uses: &RepositoryUses,
     ) -> Result<Option<bool>, ClientError> {
-        let version = if !uses.ref_is_commit() {
-            uses.git_ref().to_string()
-        } else {
-            match self.client {
-                Some(ref client) => {
-                    let tag = client
-                        .longest_tag_for_commit(&uses.into(), uses.subpath(), uses.git_ref())
-                        .await?;
+        let repo = RepoRef::from(uses);
 
-                    match tag {
-                        Some(tag) => tag.name,
-                        None => return Ok(None),
-                    }
-                }
-                None => return Ok(None),
+        let version = match repo.rev() {
+            Rev::Ref(r#ref) => Cow::Borrowed(r#ref),
+            Rev::Oid(oid) => {
+                let Some(client) = &self.client else {
+                    return Ok(None);
+                };
+                let Some(tag) = client
+                    .longest_tag_for_oid(&uses.into(), uses.subpath(), oid)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                Cow::Owned(tag)
             }
         };
 
@@ -346,13 +350,13 @@ mod tests {
             Some(false)
         );
 
-        // Test commit SHA (should return None when offline)
-        let commit_sha =
+        // Test commit OID (should return None when offline)
+        let commit_oid =
             RepositoryUses::parse("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683")
                 .unwrap();
         assert_eq!(
             artipacked
-                .is_checkout_v6_or_higher(&commit_sha)
+                .is_checkout_v6_or_higher(&commit_oid)
                 .await
                 .unwrap(),
             None
