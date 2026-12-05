@@ -191,12 +191,13 @@ impl<'a> SpannedExpr<'a> {
     /// Returns all possible leaf expressions that could be the result
     /// of evaluating this expression.
     ///
-    /// Uses GitHub Actions' short-circuit semantics:
+    /// Uses GitHub Actions' short-circuit and branching semantics:
     /// - `A && B`: only B can flow into the result (A is a condition)
     /// - `A || B`: either A or B can be the result
+    /// - `case(pred1, val1, ..., default)`: any value branch or `default` can be the result
     ///
-    /// Leaf expressions are any non-`BinOp` expressions: literals, contexts,
-    /// function calls, etc.
+    /// Leaf expressions are any non-branching expressions: literals, contexts,
+    /// other function calls, etc.
     ///
     /// For example, `${{ foo.bar == 'true' && 'hello' || '' }}` returns
     /// `['hello', '']` since those are the two possible evaluated values.
@@ -205,6 +206,16 @@ impl<'a> SpannedExpr<'a> {
         let mut leaves = vec![];
 
         match self.deref() {
+            Expr::Call(Call {
+                func: Function::Case,
+                args,
+            }) => {
+                // `case(pred1, val1, ..., default)` evaluates to one of its
+                // values or its default; the predicates are booleans.
+                for arg in args.iter().skip(1).step_by(2).chain(args.last()) {
+                    leaves.extend(arg.leaf_expressions());
+                }
+            }
             Expr::BinExpr(BinExpr { lhs, op, rhs }) => match op {
                 BinOp::And => {
                     leaves.extend(rhs.leaf_expressions());
@@ -2632,6 +2643,23 @@ mod tests {
         let leaves = expr.leaf_expressions();
         assert_eq!(leaves.len(), 1);
         assert!(matches!(&leaves[0].inner, Expr::BinExpr { .. }));
+
+        // `case(...)` returns its value branches and default, skipping predicates.
+        let expr = Expr::parse("case(foo.a == 'x', 'ubuntu:latest', 'ubuntu:24.04')")?;
+        let leaves = expr.leaf_expressions();
+        assert_eq!(leaves.len(), 2);
+        assert!(matches!(&leaves[0].inner, Expr::Literal(Literal::String(s)) if s == "ubuntu:latest"));
+        assert!(matches!(&leaves[1].inner, Expr::Literal(Literal::String(s)) if s == "ubuntu:24.04"));
+
+        // Multi-branch `case(...)` with nested logical and `case(...)` expressions.
+        let expr = Expr::parse(
+            "case(foo.a == 'x', bar.b || 'redis:7', foo.c, case(foo.d, 'alpine:3.20', ''), matrix.image)",
+        )?;
+        let leaves = expr.leaf_expressions();
+        assert_eq!(
+            leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(),
+            ["bar.b", "'redis:7'", "'alpine:3.20'", "''", "matrix.image"]
+        );
 
         Ok(())
     }

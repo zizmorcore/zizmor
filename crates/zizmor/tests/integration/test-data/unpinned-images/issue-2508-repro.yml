@@ -1,0 +1,20 @@
+name: issue-2508-repro
+on: push
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: issue-2508-repro
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ case(github.ref == 'refs/heads/main', 'ubuntu:latest', 'ubuntu:24.04@sha256:72297848456d5d37d1262630108ab308d3e9ec7ed1c3286a32fe09856619a782') }}
+    services:
+      cache:
+        image: ${{ case(inputs.use-redis == 'true', 'redis:7', '') }}
+    steps:
+      - run: echo hi
