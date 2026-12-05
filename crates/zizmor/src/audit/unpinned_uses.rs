@@ -36,9 +36,7 @@ impl UnpinnedUses {
         let client = self.client.as_ref()?;
         let slug = repo.slug()?;
 
-        let Some(git_ref) = repo.r#ref() else {
-            return None;
-        };
+        let git_ref = repo.r#ref()?;
 
         // Only attempt a fix if the git ref _looks_ like it might be a
         // version, e.g. `@v1`, `@1.2.3`, etc. Technically we can hash-pin
