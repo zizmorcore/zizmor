@@ -35,7 +35,7 @@ use tracing::instrument;
 
 use crate::{
     CollectionOptions,
-    git::Oid,
+    git::{self, Oid},
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -45,9 +45,6 @@ use crate::{
     },
     utils::{ZIZMOR_AGENT, once::static_regex},
 };
-
-mod lineref;
-mod pktline;
 
 // TODO(ww): Make this configurable?
 const MAX_CONCURRENT_BLOB_FETCHES: usize = 8;
@@ -208,11 +205,11 @@ pub(crate) enum ClientError {
     InvalidTokenHeader(#[from] InvalidHeaderValue),
     /// An error originating from encoding or decoding Git pkt-lines.
     #[error("error while processing Git pkt-lines")]
-    PktLint(#[from] pktline::PktLineError),
+    PktLint(#[from] git::pktline::PktLineError),
     /// An error originating from listing refs through direct
     /// Git access.
     #[error("error while listing Git references")]
-    ListRefs(#[from] lineref::LineRefError),
+    ListRefs(#[from] git::lineref::LineRefError),
     /// We couldn't list branches because of an underlying error.
     #[error("couldn't list branches for {owner}/{repo}")]
     ListBranches {
@@ -496,14 +493,16 @@ impl Client {
                 // We additionally use the ref-prefix arguments to (hopefully) limit
                 // the server's response to only branches and tags.
                 let mut req = vec![];
-                pktline::Packet::data("command=ls-refs\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::data(format!("agent={}\n", ZIZMOR_AGENT).as_bytes())?
+                git::pktline::Packet::data("command=ls-refs\n".as_bytes())?.encode(&mut req)?;
+                git::pktline::Packet::data(format!("agent={}\n", ZIZMOR_AGENT).as_bytes())?
                     .encode(&mut req)?;
-                pktline::Packet::Delim.encode(&mut req)?;
-                pktline::Packet::data("peel\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::data("ref-prefix refs/heads/\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::data("ref-prefix refs/tags/\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::Flush.encode(&mut req)?;
+                git::pktline::Packet::Delim.encode(&mut req)?;
+                git::pktline::Packet::data("peel\n".as_bytes())?.encode(&mut req)?;
+                git::pktline::Packet::data("ref-prefix refs/heads/\n".as_bytes())?
+                    .encode(&mut req)?;
+                git::pktline::Packet::data("ref-prefix refs/tags/\n".as_bytes())?
+                    .encode(&mut req)?;
+                git::pktline::Packet::Flush.encode(&mut req)?;
 
                 let resp = self
                     .base_client
@@ -532,7 +531,7 @@ impl Client {
                 let mut remote_refs = vec![];
                 let content = resp.bytes().await?;
 
-                for line_ref in lineref::LineRefIterator::new(content.as_ref()) {
+                for line_ref in git::lineref::LineRefIterator::new(content.as_ref()) {
                     let line_ref = line_ref?;
 
                     // We prefer the peeled object ID if present, since that

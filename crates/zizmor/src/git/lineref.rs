@@ -7,7 +7,10 @@
 
 use thiserror::Error;
 
-use crate::{git::Oid, github::pktline, utils::once::static_regex};
+use crate::{
+    git::{Oid, pktline},
+    utils::once::static_regex,
+};
 
 // A regex pattern for parsing Git line refs.
 //

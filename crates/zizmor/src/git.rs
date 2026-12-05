@@ -3,6 +3,9 @@
 //! Unlike [`crate::github`], these APIs are not tied to
 //! GitHub.
 
+pub(crate) mod lineref;
+pub(crate) mod pktline;
+
 use std::borrow::Cow;
 
 /// A Git OID, i.e. a 40-hexdigit SHA-1 or a 64-hexdigit SHA2-256 hash.
