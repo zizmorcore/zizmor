@@ -1342,7 +1342,7 @@ mod tests {
 
     #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
     #[tokio::test]
-    async fn test_tag_oid_to_commit_oid() {
+    async fn test_tag_oid_to_commit_oid_sha1() {
         let client = Client::new(
             &GitHubHost::default(),
             &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
@@ -1361,6 +1361,45 @@ mod tests {
             ("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b", Some(commit)),
             // Three hops: v1 points at v1.0.
             ("1accca34bff60347d96faaf713d328ca1250d37b", Some(commit)),
+        ] {
+            let oid = OidRef::parse(input).unwrap();
+            let result = client.tag_oid_to_commit_oid(&slug, oid).await.unwrap();
+            assert_eq!(result.as_ref().map(|oid| oid.as_ref()), expected);
+        }
+    }
+
+    #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
+    #[tokio::test]
+    async fn test_tag_oid_to_commit_oid_sha256() {
+        let client = Client::new(
+            &GitHubHost::default(),
+            &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
+        )
+        .unwrap();
+
+        let slug = Slug::parse("woodruffw-experiments/zizmor-recursive-tags-sha256").unwrap();
+
+        let commit =
+            OidRef::parse("42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a")
+                .unwrap();
+        for (input, expected) in [
+            // No hop: the commit itself is not a tag.
+            (commit.as_str(), None),
+            // One hop: v1.0.0 points directly at the commit.
+            (
+                "72f9d21f92de1525bea432dacb8070f30163f410f4a2340cbe920ab6513d99fb",
+                Some(commit),
+            ),
+            // Two hops: v1.0 points at v1.0.0.
+            (
+                "8fe9f0a346c3d1f26e91b40d2612772eae7ea7a909504eba281334e07d526b70",
+                Some(commit),
+            ),
+            // Three hops: v1 points at v1.0.
+            (
+                "0cab9ac3f70fa431b3490313002558520a9f1ae12dfb30ba6a59cb226f50c27b",
+                Some(commit),
+            ),
         ] {
             let oid = OidRef::parse(input).unwrap();
             let result = client.tag_oid_to_commit_oid(&slug, oid).await.unwrap();
