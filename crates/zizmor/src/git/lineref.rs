@@ -157,13 +157,14 @@ mod tests {
     use super::*;
 
     /// From:
+    ///
     /// ```
     /// curl 'https://github.com/woodruffw-experiments/zizmor-recursive-tags.git/git-upload-pack' \
     ///     -d $'0014command=ls-refs\n00010009peel\n0000' \
     ///     -H 'Git-Protocol: version=2'
     /// ```
     #[test]
-    fn test_iterator() {
+    fn test_iterator_sha1() {
         let resp = r#"0032ac7cfa9fb7b5d6c417847e49e375aae20819a06f HEAD
 003dac7cfa9fb7b5d6c417847e49e375aae20819a06f refs/heads/main
 003e3e793ac5aba04cf8157e52e796de2d808f800039 refs/pull/1/head
@@ -176,46 +177,136 @@ mod tests {
         let refs: Result<Vec<_>, _> = LineRefIterator::new(resp.as_bytes()).collect();
         let refs = refs.unwrap();
 
-        assert_eq!(
-            refs,
-            &[
-                LineRef {
-                    oid: OidRef::parse("ac7cfa9fb7b5d6c417847e49e375aae20819a06f").unwrap(),
-                    ref_name: "HEAD",
-                    peeled_oid: None,
-                },
-                LineRef {
-                    oid: OidRef::parse("ac7cfa9fb7b5d6c417847e49e375aae20819a06f").unwrap(),
-                    ref_name: "refs/heads/main",
-                    peeled_oid: None,
-                },
-                LineRef {
-                    oid: OidRef::parse("3e793ac5aba04cf8157e52e796de2d808f800039").unwrap(),
-                    ref_name: "refs/pull/1/head",
-                    peeled_oid: None,
-                },
-                LineRef {
-                    oid: OidRef::parse("1accca34bff60347d96faaf713d328ca1250d37b").unwrap(),
-                    ref_name: "refs/tags/v1",
-                    peeled_oid: Some(
-                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+        insta::assert_debug_snapshot!(refs, @r#"
+        [
+            LineRef {
+                oid: OidRef(
+                    "ac7cfa9fb7b5d6c417847e49e375aae20819a06f",
+                ),
+                ref_name: "HEAD",
+                peeled_oid: None,
+            },
+            LineRef {
+                oid: OidRef(
+                    "ac7cfa9fb7b5d6c417847e49e375aae20819a06f",
+                ),
+                ref_name: "refs/heads/main",
+                peeled_oid: None,
+            },
+            LineRef {
+                oid: OidRef(
+                    "3e793ac5aba04cf8157e52e796de2d808f800039",
+                ),
+                ref_name: "refs/pull/1/head",
+                peeled_oid: None,
+            },
+            LineRef {
+                oid: OidRef(
+                    "1accca34bff60347d96faaf713d328ca1250d37b",
+                ),
+                ref_name: "refs/tags/v1",
+                peeled_oid: Some(
+                    OidRef(
+                        "3fdd4fca8fc76b254cefefca92381c41b28d1f0d",
                     ),
-                },
-                LineRef {
-                    oid: OidRef::parse("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b").unwrap(),
-                    ref_name: "refs/tags/v1.0",
-                    peeled_oid: Some(
-                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                ),
+            },
+            LineRef {
+                oid: OidRef(
+                    "bcb36f3d551340e11b88c376e74e8ae77fc6cf0b",
+                ),
+                ref_name: "refs/tags/v1.0",
+                peeled_oid: Some(
+                    OidRef(
+                        "3fdd4fca8fc76b254cefefca92381c41b28d1f0d",
                     ),
-                },
-                LineRef {
-                    oid: OidRef::parse("06f9d47abf340b709b412900a7b3ce33557d32b5").unwrap(),
-                    ref_name: "refs/tags/v1.0.0",
-                    peeled_oid: Some(
-                        OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap()
+                ),
+            },
+            LineRef {
+                oid: OidRef(
+                    "06f9d47abf340b709b412900a7b3ce33557d32b5",
+                ),
+                ref_name: "refs/tags/v1.0.0",
+                peeled_oid: Some(
+                    OidRef(
+                        "3fdd4fca8fc76b254cefefca92381c41b28d1f0d",
                     ),
-                },
-            ]
-        )
+                ),
+            },
+        ]
+        "#);
+    }
+
+    /// From:
+    ///
+    /// ```
+    /// curl 'https://github.com/woodruffw-experiments/zizmor-recursive-tags-sha256.git/git-upload-pack' \
+    ///     -d $'0014command=ls-refs\n0019object-format=sha256\n00010009peel\n0000' \
+    ///     -H 'Git-Protocol: version=2'
+    /// ```
+    #[test]
+    fn test_iterator_sha256() {
+        let resp = r#"004a8d8986f079a746eaaf7bcfb3b4229eb48fdff4641c8fde72aa61ba61728fd29c HEAD
+00558d8986f079a746eaaf7bcfb3b4229eb48fdff4641c8fde72aa61ba61728fd29c refs/heads/main
+009a0cab9ac3f70fa431b3490313002558520a9f1ae12dfb30ba6a59cb226f50c27b refs/tags/v1 peeled:42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a
+009c8fe9f0a346c3d1f26e91b40d2612772eae7ea7a909504eba281334e07d526b70 refs/tags/v1.0 peeled:42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a
+009e72f9d21f92de1525bea432dacb8070f30163f410f4a2340cbe920ab6513d99fb refs/tags/v1.0.0 peeled:42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a
+0000
+"#;
+
+        let refs: Result<Vec<_>, _> = LineRefIterator::new(resp.as_bytes()).collect();
+        let refs = refs.unwrap();
+
+        insta::assert_debug_snapshot!(refs, @r#"
+        [
+            LineRef {
+                oid: OidRef(
+                    "8d8986f079a746eaaf7bcfb3b4229eb48fdff4641c8fde72aa61ba61728fd29c",
+                ),
+                ref_name: "HEAD",
+                peeled_oid: None,
+            },
+            LineRef {
+                oid: OidRef(
+                    "8d8986f079a746eaaf7bcfb3b4229eb48fdff4641c8fde72aa61ba61728fd29c",
+                ),
+                ref_name: "refs/heads/main",
+                peeled_oid: None,
+            },
+            LineRef {
+                oid: OidRef(
+                    "0cab9ac3f70fa431b3490313002558520a9f1ae12dfb30ba6a59cb226f50c27b",
+                ),
+                ref_name: "refs/tags/v1",
+                peeled_oid: Some(
+                    OidRef(
+                        "42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a",
+                    ),
+                ),
+            },
+            LineRef {
+                oid: OidRef(
+                    "8fe9f0a346c3d1f26e91b40d2612772eae7ea7a909504eba281334e07d526b70",
+                ),
+                ref_name: "refs/tags/v1.0",
+                peeled_oid: Some(
+                    OidRef(
+                        "42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a",
+                    ),
+                ),
+            },
+            LineRef {
+                oid: OidRef(
+                    "72f9d21f92de1525bea432dacb8070f30163f410f4a2340cbe920ab6513d99fb",
+                ),
+                ref_name: "refs/tags/v1.0.0",
+                peeled_oid: Some(
+                    OidRef(
+                        "42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a",
+                    ),
+                ),
+            },
+        ]
+        "#);
     }
 }
