@@ -13,7 +13,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Severity, location::Locatable as _},
-    git::{Oid, OidRef, RemoteRefs},
+    git::{RemoteRefs, types::Oid, types::OidRef},
     github::{self, ComparisonStatus},
     models::{
         StepCommon as _,

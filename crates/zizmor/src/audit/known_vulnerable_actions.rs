@@ -15,7 +15,7 @@ use crate::{
     audit::AuditError,
     config::Config,
     finding::{Confidence, Finding, Fix, Severity, location::Routable as _},
-    git::Rev,
+    git::types::Rev,
     github,
     models::{
         StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt as _,

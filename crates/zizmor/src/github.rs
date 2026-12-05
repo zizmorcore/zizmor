@@ -28,7 +28,7 @@ use tracing::instrument;
 
 use crate::{
     CollectionOptions,
-    git::{self, Oid, OidRef, RemoteRef, RemoteRefs},
+    git::{self, RemoteRef, RemoteRefs, types::Oid, types::OidRef},
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -1204,7 +1204,7 @@ impl VulnerablePackage {
 #[cfg(test)]
 mod tests {
     use crate::{
-        git::{OidRef, RemoteRef},
+        git::{RemoteRef, types::OidRef},
         github::{Client, GitHubHost, GitHubToken, best_tag_for_oid},
         models::repo_ref::Slug,
     };

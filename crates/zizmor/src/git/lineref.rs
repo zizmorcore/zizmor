@@ -8,7 +8,7 @@
 use thiserror::Error;
 
 use crate::{
-    git::{OidRef, pktline},
+    git::{pktline, types::OidRef},
     utils::once::static_regex,
 };
 

@@ -10,7 +10,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Fix, Persona, Severity, location::Routable as _},
-    git::Rev,
+    git::types::Rev,
     github::{Client, ClientError},
     models::{
         StepBodyCommon, StepCommon, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
