@@ -103,11 +103,12 @@ enum Error {
     /// An error while running the LSP server.
     #[error(transparent)]
     Lsp(#[from] lsp::Error),
-    /// An error from the GitHub API client.
+    /// An error from a GitHub API client.
     #[error(transparent)]
     Client(#[from] github::ClientError),
-    #[error("failed to build the Git HTTP client")]
-    GitClient(#[source] git::ClientError),
+    /// An error from a Git client.
+    #[error(transparent)]
+    GitClient(#[from] git::ClientError),
     /// An error while loading audit rules.
     #[error("failed to load audit rules")]
     AuditLoad(#[source] anyhow::Error),
