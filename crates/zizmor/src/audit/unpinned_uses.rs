@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use github_actions_models::common::Uses;
 use subfeature::Subfeature;
 use yamlpatch::{Op, Patch};
@@ -7,7 +9,7 @@ use crate::audit::AuditError;
 use crate::config::{Config, UsesPolicy};
 use crate::finding::location::Locatable;
 use crate::finding::{Confidence, Finding, Fix, Severity};
-use crate::github;
+use crate::git;
 use crate::models::pre_commit;
 use crate::models::repo_ref::RepoRef;
 use crate::models::version::Version;
@@ -17,7 +19,7 @@ use crate::registry::input::InputGroup;
 use crate::utils::once::debug_once;
 
 pub(crate) struct UnpinnedUses {
-    client: Option<github::Client>,
+    client: Option<git::Client>,
 }
 
 audit_meta!(
@@ -27,7 +29,7 @@ audit_meta!(
 );
 
 impl UnpinnedUses {
-    /// Pin a version-like GitHub ref to its commit and record the tag in a comment.
+    /// Pin a version-like GitHub ref to its hash (OID) and record the corresponding tag in a comment.
     async fn attempt_fix<'doc>(
         &self,
         parent: &impl Locatable<'doc>,
@@ -35,7 +37,8 @@ impl UnpinnedUses {
     ) -> Option<Fix<'doc>> {
         let client = self.client.as_ref()?;
         let slug = repo.slug()?;
-        let git_ref = repo.git_ref();
+
+        let git_ref = repo.r#ref()?;
 
         // Only attempt a fix if the git ref _looks_ like it might be a
         // version, e.g. `@v1`, `@1.2.3`, etc. Technically we can hash-pin
@@ -48,7 +51,7 @@ impl UnpinnedUses {
             return None;
         }
 
-        let resolved = match client.lookup_ref(&slug, git_ref).await {
+        let resolved = match client.lookup_ref(slug.slug(), git_ref).await {
             Ok(Some(resolved)) => resolved,
             Ok(None) => {
                 tracing::warn!("no commit matching {repo:?}");
@@ -66,20 +69,20 @@ impl UnpinnedUses {
         // version avoids any later `ref-version-mismatch` findings when the
         // major tag is mutated by the upstream.
         let longest_tag = match client
-            .longest_tag_for_commit(&slug, repo.subpath(), commit)
+            .longest_tag_for_oid(slug.slug(), repo.subpath(), commit)
             .await
         {
-            Ok(Some(tag)) => tag.name,
-            // Our original tag -> commit lookup succeeded, but this reverse lookup
+            Ok(Some(tag)) => Cow::Owned(tag),
+            // Our original tag -> oid lookup succeeded, but this reverse lookup
             // failed, which makes no sense. Just fall back to what we know.
-            _ => git_ref.to_owned(),
+            Ok(None) | Err(_) => Cow::Borrowed(git_ref),
         };
 
         let (field, title, replacement, comment) = match repo {
             RepoRef::Uses(uses) => {
                 let action = match uses.subpath() {
-                    Some(subpath) => format!("{slug}/{subpath}"),
-                    None => slug.to_string(),
+                    Some(subpath) => Cow::Owned(format!("{slug}/{subpath}")),
+                    None => Cow::Borrowed(slug.slug()),
                 };
                 (
                     "uses",
@@ -91,7 +94,7 @@ impl UnpinnedUses {
             RepoRef::Url { .. } | RepoRef::Scp { .. } => (
                 "rev",
                 format!("pin {slug} to {commit}"),
-                commit.to_owned(),
+                commit.as_str().to_owned(),
                 format!("# frozen: {longest_tag}"),
             ),
         };
@@ -117,7 +120,7 @@ impl UnpinnedUses {
     }
 
     fn pinning_annotation(repo: &RepoRef<'_>, config: &Config) -> Option<String> {
-        if repo.ref_is_commit() {
+        if repo.rev_is_oid() {
             return None;
         }
 
@@ -197,7 +200,7 @@ impl Audit for UnpinnedUses {
         Self: Sized,
     {
         Ok(Self {
-            client: state.gh_client.clone(),
+            client: state.git_client.clone(),
         })
     }
 

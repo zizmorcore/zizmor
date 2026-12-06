@@ -15,3 +15,8 @@ jobs:
       - shell: bash
         run: |
           echo 'hello world!'
+
+      # OK: 0cab9ac3f70fa431b3490313002558520a9f1ae12dfb30ba6a59cb226f50c27b is the (SHA256) object ID
+      # of a legitimate tag (v1) which points to a legitimate commit. Like above this should be resolved
+      # back to its underlying commit and not produce a finding.
+      - uses: woodruffw-experiments/zizmor-recursive-tags-sha256@0cab9ac3f70fa431b3490313002558520a9f1ae12dfb30ba6a59cb226f50c27b

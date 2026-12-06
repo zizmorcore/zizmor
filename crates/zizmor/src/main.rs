@@ -29,7 +29,7 @@ use crate::{
         OutputFormat, completions,
     },
     config::{Config, ConfigError, ConfigErrorInner},
-    github::Client,
+    http::Credential,
     models::AsDocument as _,
     registry::input::CollectionError,
     utils::once::warn_once,
@@ -39,7 +39,9 @@ mod audit;
 mod cli;
 mod config;
 mod finding;
+mod git;
 mod github;
+mod http;
 #[cfg(feature = "lsp")]
 mod lsp;
 mod models;
@@ -72,7 +74,7 @@ const THANKS: &[(&str, &str)] = &[
 async fn collect_inputs(
     inputs: &[String],
     options: &CollectionOptions,
-    gh_client: Option<&Client>,
+    gh_client: Option<&github::Client>,
 ) -> Result<InputRegistry, CollectionError> {
     let mut registry = InputRegistry::new();
 
@@ -100,9 +102,12 @@ enum Error {
     /// An error while running the LSP server.
     #[error(transparent)]
     Lsp(#[from] lsp::Error),
-    /// An error from the GitHub API client.
+    /// An error from a GitHub API client.
     #[error(transparent)]
     Client(#[from] github::ClientError),
+    /// An error from a Git client.
+    #[error(transparent)]
+    GitClient(#[from] git::ClientError),
     /// An error while loading audit rules.
     #[error("failed to load audit rules")]
     AuditLoad(#[source] anyhow::Error),
@@ -298,12 +303,24 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
 
     let global_config = Config::global(app)?;
 
-    let gh_client = app
-        .network
-        .gh_token
-        .as_ref()
-        .map(|token| Client::new(&app.network.gh_hostname, token))
-        .transpose()?;
+    let (gh_client, git_client) = if let Some(token) = &app.network.gh_token {
+        let token = token.as_str();
+        let github = github::Client::new(
+            &app.network.gh_hostname,
+            Credential::Bearer(token.to_owned()),
+        )?;
+        let git = git::Client::new(
+            app.network.gh_hostname.to_base_url(),
+            Credential::Basic {
+                username: "x-access-token".into(),
+                password: token.to_owned(),
+            },
+        )
+        .map_err(Error::GitClient)?;
+        (Some(github), Some(git))
+    } else {
+        (None, None)
+    };
 
     let collection_options = CollectionOptions {
         mode_set: collection_mode_set,
@@ -320,7 +337,7 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
     )
     .await?;
 
-    let state = AuditState::new(app.network.no_online_audits, gh_client);
+    let state = AuditState::new(app.network.no_online_audits, gh_client, git_client);
 
     let audit_registry = AuditRegistry::default_audits(&state).map_err(Error::AuditLoad)?;
 
