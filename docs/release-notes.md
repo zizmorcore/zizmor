@@ -26,6 +26,9 @@ of `zizmor`.
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
 
+- zizmor now has full support for inputs that use SHA-256 style Git repositories
+  instead of SHA-1 (#2609)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally
