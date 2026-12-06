@@ -9,7 +9,7 @@ use crate::audit::AuditError;
 use crate::config::{Config, UsesPolicy};
 use crate::finding::location::Locatable;
 use crate::finding::{Confidence, Finding, Fix, Severity};
-use crate::github;
+use crate::git;
 use crate::models::pre_commit;
 use crate::models::repo_ref::RepoRef;
 use crate::models::version::Version;
@@ -19,7 +19,7 @@ use crate::registry::input::InputGroup;
 use crate::utils::once::debug_once;
 
 pub(crate) struct UnpinnedUses {
-    client: Option<github::Client>,
+    client: Option<git::Client>,
 }
 
 audit_meta!(
@@ -51,7 +51,7 @@ impl UnpinnedUses {
             return None;
         }
 
-        let resolved = match client.lookup_ref(&slug, git_ref).await {
+        let resolved = match client.lookup_ref(slug.slug(), git_ref).await {
             Ok(Some(resolved)) => resolved,
             Ok(None) => {
                 tracing::warn!("no commit matching {repo:?}");
@@ -69,7 +69,7 @@ impl UnpinnedUses {
         // version avoids any later `ref-version-mismatch` findings when the
         // major tag is mutated by the upstream.
         let longest_tag = match client
-            .longest_tag_for_oid(&slug, repo.subpath(), commit)
+            .longest_tag_for_oid(slug.slug(), repo.subpath(), commit)
             .await
         {
             Ok(Some(tag)) => Cow::Owned(tag),
@@ -200,7 +200,7 @@ impl Audit for UnpinnedUses {
         Self: Sized,
     {
         Ok(Self {
-            client: state.gh_client.clone(),
+            client: state.git_client.clone(),
         })
     }
 

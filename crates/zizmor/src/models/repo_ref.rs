@@ -6,7 +6,7 @@ use pre_commit_models::config::{RemoteRepo, Scp};
 use url::Url;
 
 use crate::{
-    git::{OidRef, Rev},
+    git::types::{OidRef, Rev},
     models::uses::RepositoryUsesPattern,
     utils::once::warn_once,
 };

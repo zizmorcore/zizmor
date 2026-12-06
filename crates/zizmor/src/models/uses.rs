@@ -11,7 +11,7 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::{
-    git::OidRef,
+    git::types::OidRef,
     models::repo_ref::{RepoRef, Slug},
 };
 

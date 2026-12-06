@@ -13,7 +13,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Severity, location::Locatable as _},
-    git::{Oid, OidRef, RemoteRefs},
+    git::{self, RemoteRefs, types::Oid, types::OidRef},
     github::{self, ComparisonStatus},
     models::{
         StepCommon as _,
@@ -28,7 +28,8 @@ use crate::{
 const IMPOSTOR_ANNOTATION: &str = "uses a commit that doesn't belong to the specified org/repo";
 
 pub(crate) struct ImpostorCommit {
-    pub(crate) client: github::Client,
+    gh_client: github::Client,
+    git_client: git::Client,
 }
 
 audit_meta!(
@@ -58,7 +59,7 @@ impl ImpostorCommit {
     ) -> Result<bool, AuditError> {
         Ok(
             match self
-                .client
+                .gh_client
                 .compare_commits(slug, base_ref, head_ref)
                 .await
                 .map_err(Self::err)?
@@ -115,7 +116,7 @@ impl ImpostorCommit {
         candidate_oid: OidRef<'_>,
     ) -> IntermediateDetermination {
         match self
-            .client
+            .gh_client
             .branch_commits(slug, candidate_oid.as_str())
             .await
         {
@@ -216,7 +217,11 @@ impl ImpostorCommit {
         // as a tag OID, try the fast paths again, and then only fall through
         // to the slow path after that.
 
-        let refs = self.client.list_refs(&slug).await.map_err(Self::err)?;
+        let refs = self
+            .git_client
+            .list_refs(slug.slug())
+            .await
+            .map_err(Self::err)?;
         match self
             .combined_fast_paths_impostor_check(&slug, &refs, initial_candidate_oid)
             .await?
@@ -232,7 +237,7 @@ impl ImpostorCommit {
         // might actually be a tag OID, so we need to peel it to find the real
         // underlying commit OID for the checks below.
         let peeled_oid = self
-            .client
+            .gh_client
             .tag_oid_to_commit_oid(&slug, initial_candidate_oid)
             .await
             .map_err(Self::err)?;
@@ -279,8 +284,12 @@ impl Audit for ImpostorCommit {
         state
             .gh_client
             .clone()
+            .zip(state.git_client.clone())
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
-            .map(|client| Self { client })
+            .map(|(gh_client, git_client)| Self {
+                gh_client,
+                git_client,
+            })
     }
 
     async fn audit_step<'doc>(

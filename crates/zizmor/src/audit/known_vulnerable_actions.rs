@@ -15,7 +15,7 @@ use crate::{
     audit::AuditError,
     config::Config,
     finding::{Confidence, Finding, Fix, Severity, location::Routable as _},
-    git::Rev,
+    git::{self, types::Rev},
     github,
     models::{
         StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
@@ -26,7 +26,8 @@ use crate::{
 use yamlpatch::{Op, Patch};
 
 pub(crate) struct KnownVulnerableActions {
-    client: github::Client,
+    gh_client: github::Client,
+    git_client: git::Client,
 }
 
 audit_meta!(
@@ -64,8 +65,8 @@ impl KnownVulnerableActions {
             // and then find the longest tag for that commit.
             Rev::Ref(git_ref) => {
                 let Some(commit_ref) = self
-                    .client
-                    .lookup_ref(&slug, git_ref)
+                    .git_client
+                    .lookup_ref(slug.slug(), git_ref)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -75,8 +76,8 @@ impl KnownVulnerableActions {
                 };
 
                 match self
-                    .client
-                    .longest_tag_for_oid(&slug, repo_ref.subpath(), commit_ref.commit())
+                    .git_client
+                    .longest_tag_for_oid(slug.slug(), repo_ref.subpath(), commit_ref.commit())
                     .await
                     .map_err(Self::err)?
                 {
@@ -94,8 +95,8 @@ impl KnownVulnerableActions {
             // which we should also probably support.
             Rev::Oid(oid) => {
                 match self
-                    .client
-                    .longest_tag_for_oid(&slug, repo_ref.subpath(), oid)
+                    .git_client
+                    .longest_tag_for_oid(slug.slug(), repo_ref.subpath(), oid)
                     .await
                     .map_err(Self::err)?
                 {
@@ -110,7 +111,7 @@ impl KnownVulnerableActions {
         };
 
         let advisories = self
-            .client
+            .gh_client
             .gha_advisories(&slug, &version)
             .await
             .map_err(Self::err)?;
@@ -183,14 +184,14 @@ impl KnownVulnerableActions {
                 // We try the prefixed version first, since we expect it
                 // to be more common.
                 let target_ref = match self
-                    .client
-                    .lookup_ref(&uses.into(), &preferred_version)
+                    .git_client
+                    .lookup_ref(uses.slug(), &preferred_version)
                     .await
                 {
                     Ok(Some(commit_ref)) => Some(commit_ref),
                     Ok(None) | Err(_) => self
-                        .client
-                        .lookup_ref(&uses.into(), bare_version)
+                        .git_client
+                        .lookup_ref(uses.slug(), bare_version)
                         .await
                         .map_err(Self::err)?,
                 }
@@ -315,8 +316,12 @@ impl Audit for KnownVulnerableActions {
         state
             .gh_client
             .clone()
+            .zip(state.git_client.clone())
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
-            .map(|client| Self { client })
+            .map(|(gh_client, git_client)| Self {
+                gh_client,
+                git_client,
+            })
     }
 
     async fn audit_step<'doc>(

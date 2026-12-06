@@ -20,8 +20,7 @@ use crate::models::{StepCommon as _, action::CompositeStep};
 use crate::utils::once::debug_once;
 use crate::{
     finding::{Confidence, Severity},
-    git::RemoteRefs,
-    github,
+    git::{self, RemoteRefs},
     state::AuditState,
 };
 
@@ -29,7 +28,7 @@ const REF_CONFUSION_ANNOTATION: &str =
     "uses a ref that's provided by both the branch and tag namespaces";
 
 pub(crate) struct RefConfusion {
-    client: github::Client,
+    client: git::Client,
 }
 
 audit_meta!(
@@ -50,7 +49,11 @@ impl RefConfusion {
             return Ok(false);
         };
 
-        let refs = self.client.list_refs(&slug).await.map_err(Self::err)?;
+        let refs = self
+            .client
+            .list_refs(slug.slug())
+            .await
+            .map_err(Self::err)?;
 
         // If both the branch and tag namespaces have a match, we have a
         // confusable ref.
@@ -77,7 +80,7 @@ impl Audit for RefConfusion {
         }
 
         state
-            .gh_client
+            .git_client
             .clone()
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
             .map(|client| Self { client })
