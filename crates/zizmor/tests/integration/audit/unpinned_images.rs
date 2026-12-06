@@ -388,3 +388,29 @@ fn test_issue_2097_repro() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+/// Bug #2508: a `case(...)` function should be evaluated correctly
+/// for leaf expressions when finding unpinned images.
+///
+/// See: <https://github.com/zizmorcore/zizmor/issues/2508>
+#[test]
+fn test_issue_2508_repro() -> anyhow::Result<()> {
+    insta::assert_snapshot!(
+        Zizmor::cargo_bin()
+            .input(input_under_test("unpinned-images/issue-2508-repro.yml"))
+            .run()?,
+        @"
+    error[unpinned-images]: unpinned image references
+      --> @@INPUT@@:11:56
+       |
+    11 |       image: ${{ case(github.ref == 'refs/heads/main', 'ubuntu:latest', 'ubuntu:24.04') }}
+       |                                                        ^^^^^^^^^^^^^^^ container image uses the floating 'latest' tag
+       |
+       = note: audit confidence → High
+
+    3 findings (2 suppressed): 0 informational, 0 low, 0 medium, 1 high
+    "
+    );
+
+    Ok(())
+}

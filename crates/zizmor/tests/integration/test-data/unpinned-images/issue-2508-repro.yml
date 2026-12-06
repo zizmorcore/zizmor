@@ -1,0 +1,13 @@
+# See: <https://github.com/zizmorcore/zizmor/issues/2508>
+
+name: image-case
+on: push
+permissions: {}
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ case(github.ref == 'refs/heads/main', 'ubuntu:latest', 'ubuntu:24.04') }}
+    steps:
+      - run: echo hi
