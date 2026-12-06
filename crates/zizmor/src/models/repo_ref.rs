@@ -5,7 +5,11 @@ use github_actions_models::common::RepositoryUses;
 use pre_commit_models::config::{RemoteRepo, Scp};
 use url::Url;
 
-use crate::{models::uses::RepositoryUsesPattern, utils::once::warn_once};
+use crate::{
+    git::types::{OidRef, Rev},
+    models::uses::RepositoryUsesPattern,
+    utils::once::warn_once,
+};
 
 /// A GitHub `owner/repo` slug.
 #[derive(Copy, Clone, Debug)]
@@ -188,35 +192,41 @@ impl<'doc> RepoRef<'doc> {
         }
     }
 
-    /// Return this repository reference's Git reference, if it has one.
-    pub(crate) fn git_ref(&self) -> &'doc str {
+    fn git_ref(&self) -> &'doc str {
         match self {
             RepoRef::Uses(uses) => uses.git_ref(),
-            RepoRef::Url { git_ref, .. } => git_ref,
-            RepoRef::Scp { git_ref, .. } => git_ref,
+            RepoRef::Url { git_ref, .. } | RepoRef::Scp { git_ref, .. } => git_ref,
         }
     }
 
-    /// Returns whether this repository reference has an exact "commit"
-    /// reference, i.e. a 40-hexdigit object ID.
+    /// Return this repository reference's Git revision.
     ///
-    /// Note that this is called a "commit" reference, but matches all Git
-    /// object IDs including object IDs for tags.
-    pub(crate) fn ref_is_commit(&self) -> bool {
-        self.git_ref().len() == 40 && self.git_ref().chars().all(|c| c.is_ascii_hexdigit())
+    /// This might be a Git "ref" i.e. a pointer like a branch or tag
+    /// name, or it might be an OID i.e. a hash for a commit or an
+    /// annotated tag.
+    pub(crate) fn rev(&self) -> Rev<'doc> {
+        Rev::parse(self.git_ref())
     }
 
-    pub(crate) fn commit_ref(&self) -> Option<&'doc str> {
-        match &self.git_ref() {
-            git_ref if self.ref_is_commit() => Some(*git_ref),
-            _ => None,
-        }
+    /// Returns whether this repository reference's
+    /// rev is an exact Git OID, i.e. a 40- or 64-hexdigit object ID.
+    ///
+    /// This is sometimes called a "commit" reference, but matches all Git
+    /// object IDs including object IDs for annotated tags.
+    pub(crate) fn rev_is_oid(&self) -> bool {
+        self.oid().is_some()
     }
 
-    pub(crate) fn symbolic_ref(&self) -> Option<&'doc str> {
-        match &self.git_ref() {
-            git_ref if !self.ref_is_commit() => Some(*git_ref),
-            _ => None,
+    /// Returns this repository reference's [`OidRef`] if it has one.
+    pub(crate) fn oid(&self) -> Option<OidRef<'doc>> {
+        OidRef::parse(self.git_ref())
+    }
+
+    /// Return this repository reference's symbolic Git ref if it has one.
+    pub(crate) fn r#ref(&self) -> Option<&'doc str> {
+        match self.rev() {
+            Rev::Ref(r#ref) => Some(r#ref),
+            Rev::Oid(_) => None,
         }
     }
 

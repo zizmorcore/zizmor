@@ -1,31 +1,16 @@
 //! GitHub API client and related types.
-//!
-//! The [`Client`] type uses a mixture of GitHub's REST API and
-//! direct Git access, depending on the operation being performed.
 
-use std::{
-    collections::{HashMap, HashSet},
-    fmt::Display,
-    io,
-    ops::RangeBounds as _,
-    str::FromStr,
-    sync::Arc,
-};
+use std::{collections::HashMap, fmt::Display, io, ops::RangeBounds as _, str::FromStr, sync::Arc};
 
 use async_compression::tokio::bufread::GzipDecoder;
 use camino::Utf8Path;
 use futures::{StreamExt as _, TryStreamExt as _, stream};
-use http_cache_reqwest::{
-    Cache, CacheManager, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache,
-    MokaManager,
-};
+use http_cache_reqwest::{CacheMode, CacheOptions};
 use itertools::Itertools as _;
 use reqwest::{
-    Response, StatusCode, Url,
-    header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, InvalidHeaderValue, LINK},
-    retry,
+    StatusCode, Url,
+    header::{ACCEPT, HeaderMap, InvalidHeaderValue, LINK},
 };
-use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
 use serde::{Deserialize, de::DeserializeOwned};
 use tar_codec::{Archive as _, Member, MemberPayload as _, TarArchive};
 use thiserror::Error;
@@ -35,6 +20,8 @@ use tracing::instrument;
 
 use crate::{
     CollectionOptions,
+    git::types::{Oid, OidRef},
+    http::{BaseClient, CacheMiddleware, Credential},
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -42,11 +29,8 @@ use crate::{
     registry::input::{
         CollectionContext, CollectionError, InputGroup, InputKey, InputKind, InputSlug,
     },
-    utils::{ZIZMOR_AGENT, once::static_regex},
+    utils::once::static_regex,
 };
-
-mod lineref;
-mod pktline;
 
 // TODO(ww): Make this configurable?
 const MAX_CONCURRENT_BLOB_FETCHES: usize = 8;
@@ -105,15 +89,14 @@ pub(crate) enum GitHubHost {
 
 impl GitHubHost {
     pub(crate) fn new(hostname: &str) -> anyhow::Result<Self, String> {
-        let normalized = hostname.to_lowercase();
-
         // NOTE: ideally we'd do a full domain validity check here.
         // For now, this just checks the most likely kind of user
-        // confusion (supplying a URL instead of a bare domain name).
-        if normalized.starts_with("https://") || normalized.starts_with("http://") {
+        // confusion (supplying a URL or path instead of a bare domain name).
+        if hostname.contains('/') {
             return Err("must be a domain name, not a URL".into());
         }
 
+        let normalized = hostname.to_lowercase();
         if normalized.eq_ignore_ascii_case("github.com") || normalized.ends_with(".ghe.com") {
             Ok(Self::Standard(hostname.into()))
         } else {
@@ -121,24 +104,21 @@ impl GitHubHost {
         }
     }
 
-    fn to_api_host(&self) -> String {
-        match self {
-            Self::Enterprise(host) => host.clone(),
-            Self::Standard(host) => format!("api.{host}"),
-        }
+    pub(crate) fn to_base_url(&self) -> String {
+        format!("https://{self}")
     }
 
     fn to_api_url(&self) -> String {
         match self {
-            Self::Enterprise(_) => format!("https://{host}/api/v3", host = self.to_api_host()),
-            Self::Standard(_) => format!("https://{host}", host = self.to_api_host()),
+            Self::Enterprise(_) => format!("{}/api/v3", self.to_base_url()),
+            Self::Standard(host) => format!("https://api.{host}"),
         }
     }
 
     fn to_graphql_url(&self) -> String {
         match self {
-            Self::Enterprise(host) => format!("https://{host}/api/graphql"),
-            Self::Standard(_) => format!("https://{}/graphql", self.to_api_host()),
+            Self::Enterprise(_) => format!("{}/api/graphql", self.to_base_url()),
+            Self::Standard(_) => format!("{}/graphql", self.to_api_url()),
         }
     }
 }
@@ -166,34 +146,7 @@ impl FromStr for GitHubHost {
     }
 }
 
-/// A sanitized GitHub access token.
-#[derive(Clone)]
-pub(crate) struct GitHubToken(String);
-
-impl GitHubToken {
-    pub(crate) fn new(token: &str) -> anyhow::Result<Self, String> {
-        let token = token.trim();
-        if token.is_empty() {
-            return Err("GitHub token cannot be empty".into());
-        }
-        Ok(Self(token.to_owned()))
-    }
-
-    fn to_header_value(&self) -> Result<HeaderValue, InvalidHeaderValue> {
-        let mut hv = HeaderValue::from_str(&format!("Bearer {}", self.0))?;
-        hv.set_sensitive(true);
-
-        Ok(hv)
-    }
-}
-
-impl std::fmt::Debug for GitHubToken {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("GitHubToken").field(&"***").finish()
-    }
-}
-
-/// Errors that can occur while using the GitHub API client.
+/// Errors that can occur while using a GitHub API client.
 #[derive(Debug, Error)]
 pub(crate) enum ClientError {
     /// An error originating from the underlying HTTP client.
@@ -205,32 +158,6 @@ pub(crate) enum ClientError {
     /// We couldn't turn the user's token into a valid header value.
     #[error("invalid token header")]
     InvalidTokenHeader(#[from] InvalidHeaderValue),
-    /// An error originating from encoding or decoding Git pkt-lines.
-    #[error("error while processing Git pkt-lines")]
-    PktLint(#[from] pktline::PktLineError),
-    /// An error originating from listing refs through direct
-    /// Git access.
-    #[error("error while listing Git references")]
-    ListRefs(#[from] lineref::LineRefError),
-    /// We couldn't list branches because of an underlying error.
-    #[error("couldn't list branches for {owner}/{repo}")]
-    ListBranches {
-        #[source]
-        source: Box<Self>,
-        owner: String,
-        repo: String,
-    },
-    /// We couldn't list tags because of an underlying error.
-    #[error("couldn't list tags for {owner}/{repo}")]
-    ListTags {
-        #[source]
-        source: Box<Self>,
-        owner: String,
-        repo: String,
-    },
-    /// An accessed repository is missing or private.
-    #[error("can't access {owner}/{repo}: missing or you have no access")]
-    RepoMissingOrPrivate { owner: String, repo: String },
     /// The fast path for fetching workflows failed.
     #[error("couldn't fetch workflows from {slug}")]
     FetchWorkflows {
@@ -244,199 +171,46 @@ pub(crate) enum ClientError {
     /// GitHub sent an advisory pagination link without a usable cursor.
     #[error("invalid GitHub advisory pagination link")]
     InvalidAdvisoryPagination,
-    /// Any of the errors above, wrapped from concurrent contexts.
-    #[error(transparent)]
-    Inner(#[from] Arc<Self>),
-}
-
-#[derive(Clone, Copy, Debug)]
-enum CacheResult {
-    Miss,
-    Hit,
-}
-
-struct CacheLoggingMiddleware;
-
-#[async_trait::async_trait]
-impl reqwest_middleware::Middleware for CacheLoggingMiddleware {
-    async fn handle(
-        &self,
-        req: reqwest::Request,
-        extensions: &mut http::Extensions,
-        next: reqwest_middleware::Next<'_>,
-    ) -> reqwest_middleware::Result<Response> {
-        tracing::debug!("Request URL: {}", req.url());
-
-        let res = next.run(req, extensions).await?;
-
-        let cache_result = extensions
-            .get::<CacheResult>()
-            .expect("internal error: expected CacheResult");
-        tracing::debug!("cache was {:?}", cache_result);
-
-        Ok(res)
-    }
-}
-
-struct ChainedCache<T: CacheManager>(Cache<T>);
-
-#[async_trait::async_trait]
-impl<T: CacheManager> reqwest_middleware::Middleware for ChainedCache<T> {
-    async fn handle(
-        &self,
-        req: reqwest::Request,
-        extensions: &mut http::Extensions,
-        next: reqwest_middleware::Next<'_>,
-    ) -> reqwest_middleware::Result<Response> {
-        let res = self.0.handle(req, extensions, next).await;
-
-        if let Ok(ref resp) = res
-            && let Some(cache) = resp.headers().get("x-cache")
-        {
-            let cache_result = match cache
-                .to_str()
-                .expect("invalid x-cache header (not a string)")
-            {
-                "HIT" => CacheResult::Hit,
-                _ => CacheResult::Miss,
-            };
-            extensions.get_or_insert(cache_result);
-        }
-
-        res
-    }
-}
-
-#[derive(Clone)]
-struct RemoteHead {
-    name: String,
-    oid: String,
-}
-
-/// A branch ("head") or tag reference.
-pub(crate) enum Ref {
-    Branch(Branch),
-    Tag(Tag),
-}
-
-impl Ref {
-    pub(crate) fn kind(&self) -> &'static str {
-        match self {
-            Self::Branch(_) => "branch",
-            Self::Tag(_) => "tag",
-        }
-    }
-
-    pub(crate) fn name(&self) -> &str {
-        match self {
-            Self::Branch(branch) => &branch.name,
-            Self::Tag(tag) => &tag.name,
-        }
-    }
-
-    pub(crate) fn commit(&self) -> &str {
-        match self {
-            Self::Branch(branch) => &branch.commit.sha,
-            Self::Tag(tag) => &tag.commit.sha,
-        }
-    }
 }
 
 #[derive(Clone)]
 pub(crate) struct Client {
     api_base: String,
     host: GitHubHost,
-    token: GitHubToken,
-    base_client: ClientWithMiddleware,
-    api_client: ClientWithMiddleware,
-    ref_cache: MokaCache<String, Vec<RemoteHead>>,
+    /// An unauthenticated client for GitHub's web endpoints.
+    web_client: BaseClient,
+    api_client: BaseClient,
     gha_advisories: Arc<OnceCell<HashMap<String, Vec<Arc<Advisory>>>>>,
 }
 
 impl Client {
-    pub(crate) fn new(host: &GitHubHost, token: &GitHubToken) -> Result<Self, ClientError> {
-        // Base HTTP client for non-API requests, e.g. direct Git access.
-        // This client currently has no middleware.
-        let base_client = reqwest::Client::builder()
-            .user_agent(ZIZMOR_AGENT)
-            .build()
-            // TODO: Add retries here too?
-            .expect("couldn't build base HTTP client");
-
-        // GitHub REST API client.
+    pub(crate) fn new(host: &GitHubHost, credential: Credential) -> Result<Self, ClientError> {
         let mut api_client_headers = HeaderMap::new();
-        api_client_headers.insert(AUTHORIZATION, token.to_header_value()?);
         api_client_headers.insert("X-GitHub-Api-Version", "2022-11-28".parse()?);
         api_client_headers.insert(ACCEPT, "application/vnd.github+json".parse()?);
 
-        let api_client = Self::default_middleware(
-            reqwest::Client::builder()
-                .user_agent(ZIZMOR_AGENT)
-                .default_headers(api_client_headers)
-                .retry(
-                    retry::for_host(host.to_api_host())
-                        .max_retries_per_request(3)
-                        // NOTE(ww): No budget at the moment,
-                        // since we cap at 3 retries anyway.
-                        .no_budget()
-                        .classify_fn(|req_rep| match req_rep.status() {
-                            // NOTE(ww): At the moment we send only GETs,
-                            // so we don't need to think about retry semantics
-                            // on non-idempotent methods.
-
-                            // NOTE(ww): In the context of the retry classifier,
-                            // "success" means "don't retry".
-                            Some(status) => {
-                                if status.is_server_error()
-                                    || matches!(
-                                        status,
-                                        StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
-                                    )
-                                {
-                                    req_rep.retryable()
-                                } else {
-                                    req_rep.success()
-                                }
-                            }
-                            None => req_rep.success(),
-                        }),
-                )
-                .build()
-                .expect("couldn't build GitHub client"),
-        );
+        let api_base = host.to_api_url();
+        let api_client = BaseClient::builder(&api_base)
+            .default_headers(api_client_headers)
+            .authentication(credential)?
+            .with_middleware(CacheMiddleware::new(
+                CacheMode::ForceCache,
+                1000,
+                CacheOptions {
+                    // Authenticated GitHub API responses use Cache-Control: private.
+                    shared: false,
+                    ..Default::default()
+                },
+            ))
+            .build()?;
 
         Ok(Self {
-            api_base: host.to_api_url(),
+            api_base,
             host: host.clone(),
-            token: token.clone(),
-            base_client: base_client.into(),
+            web_client: BaseClient::builder(&host.to_base_url()).build()?,
             api_client,
-            ref_cache: MokaCache::new(100),
             gha_advisories: Arc::default(),
         })
-    }
-
-    fn default_middleware(client: reqwest::Client) -> ClientWithMiddleware {
-        let http_cache_options = HttpCacheOptions {
-            cache_options: Some(CacheOptions {
-                // GitHub API requests made with an API token seem to
-                // always have `Cache-Control: private`, so we need to
-                // explicitly tell http-cache that our cache is not shared
-                // in order for things to cache correctly.
-                shared: false,
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
-
-        ClientBuilder::new(client)
-            .with(CacheLoggingMiddleware)
-            .with(ChainedCache(Cache(HttpCache {
-                mode: CacheMode::ForceCache,
-                manager: MokaManager::new(MokaCache::new(1000)),
-                options: http_cache_options,
-            })))
-            .build()
     }
 
     /// Issue a GraphQL query to GitHub's GraphQL API, deserializing into the
@@ -480,220 +254,16 @@ impl Client {
             .ok_or_else(|| ClientError::GraphQL("response contained no data".into()))
     }
 
-    async fn list_refs(&self, slug: &Slug<'_>) -> Result<Vec<RemoteHead>, ClientError> {
-        let url = format!(
-            "https://{host}/{slug}.git/git-upload-pack",
-            host = self.host
-        );
-
-        let entry = self
-            .ref_cache
-            .entry(url.clone())
-            .or_try_insert_with(async {
-                // Build our `ls-refs` request.
-                // This effectively mimics what `git ls-remote` does under the hood.
-                // We additionally use the ref-prefix arguments to (hopefully) limit
-                // the server's response to only branches and tags.
-                let mut req = vec![];
-                pktline::Packet::data("command=ls-refs\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::data(format!("agent={}\n", ZIZMOR_AGENT).as_bytes())?
-                    .encode(&mut req)?;
-                pktline::Packet::Delim.encode(&mut req)?;
-                pktline::Packet::data("peel\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::data("ref-prefix refs/heads/\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::data("ref-prefix refs/tags/\n".as_bytes())?.encode(&mut req)?;
-                pktline::Packet::Flush.encode(&mut req)?;
-
-                let resp = self
-                    .base_client
-                    .post(&url)
-                    .header("Git-Protocol", "version=2")
-                    .body(req)
-                    .basic_auth("x-access-token", Some(&self.token.0))
-                    .send()
-                    .await?;
-
-                let resp = match resp.error_for_status() {
-                    Ok(resp) => Ok(resp),
-                    // NOTE: Versions of zizmor prior to 1.16.0 would silently
-                    // skip private or missing repositories, as branch/tag lookups
-                    // were done as a binary present/absent check. This caused
-                    // false negatives.
-                    Err(e) if e.status() == Some(StatusCode::NOT_FOUND) => {
-                        Err(ClientError::RepoMissingOrPrivate {
-                            owner: slug.owner().to_string(),
-                            repo: slug.repo().to_string(),
-                        })
-                    }
-                    Err(e) => Err(e.into()),
-                }?;
-
-                let mut remote_refs = vec![];
-                let content = resp.bytes().await?;
-
-                for line_ref in lineref::LineRefIterator::new(content.as_ref()) {
-                    let line_ref = line_ref?;
-
-                    // We prefer the peeled object ID if present, since that
-                    // gives us the commit ID for annotated tags.
-                    remote_refs.push(RemoteHead {
-                        name: line_ref.ref_name.to_string(),
-                        oid: line_ref
-                            .peeled_obj_id
-                            .unwrap_or(line_ref.obj_id)
-                            .to_string(),
-                    });
-                }
-
-                Ok::<Vec<_>, ClientError>(remote_refs)
-            })
-            .await;
-
-        match entry {
-            Ok(heads) => Ok(heads.into_value()),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    async fn list_branches_internal(&self, slug: &Slug<'_>) -> Result<Vec<Branch>, ClientError> {
-        self.list_refs(slug)
-            .await
-            .map(|v| {
-                v.iter()
-                    .filter_map(|r| {
-                        r.name.strip_prefix("refs/heads/").map(|name| Branch {
-                            name: name.to_string(),
-                            commit: Commit {
-                                sha: r.oid.to_string(),
-                            },
-                        })
-                    })
-                    .collect()
-            })
-            .map_err(|e| ClientError::ListBranches {
-                source: e.into(),
-                owner: slug.owner().to_string(),
-                repo: slug.repo().to_string(),
-            })
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn list_branches(&self, slug: &Slug<'_>) -> Result<Vec<Branch>, ClientError> {
-        self.list_branches_internal(slug).await
-    }
-
-    async fn list_tags_internal(&self, slug: &Slug<'_>) -> Result<Vec<Tag>, ClientError> {
-        self.list_refs(slug)
-            .await
-            .map(|v| {
-                let mut tags: Vec<_> = v
-                    .iter()
-                    .filter_map(|r| {
-                        r.name.strip_prefix("refs/tags/").map(|name| Tag {
-                            name: name.to_string(),
-                            commit: Commit {
-                                sha: r.oid.to_string(),
-                            },
-                        })
-                    })
-                    .collect();
-
-                // Tags may point to a commit or an annotation.
-                // If we have an annotation, a tag suffixed with `^{}` holds the commit.
-                // See: https://www.kernel.org/pub/software/scm/git/docs/gitrevisions.html
-                let annotated_tags: HashSet<_> = tags
-                    .iter()
-                    .filter_map(|tag| tag.name.strip_suffix("^{}").map(|n| n.to_string()))
-                    .collect();
-                tags.retain_mut(|tag| {
-                    if let Some(stripped_name) = tag.name.strip_suffix("^{}") {
-                        tag.name = stripped_name.to_string();
-                        true
-                    } else {
-                        !annotated_tags.contains(&tag.name)
-                    }
-                });
-
-                tags
-            })
-            .map_err(|e| ClientError::ListTags {
-                source: e.into(),
-                owner: slug.owner().to_string(),
-                repo: slug.repo().to_string(),
-            })
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn list_tags(&self, slug: &Slug<'_>) -> Result<Vec<Tag>, ClientError> {
-        self.list_tags_internal(slug).await
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn has_branch(
-        &self,
-        slug: &Slug<'_>,
-        branch: &str,
-    ) -> Result<bool, ClientError> {
-        Ok(self
-            .list_branches_internal(slug)
-            .await?
-            .iter()
-            .any(|branch_ref| branch_ref.name == branch))
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn has_tag(&self, slug: &Slug<'_>, tag: &str) -> Result<bool, ClientError> {
-        Ok(self
-            .list_tags_internal(slug)
-            .await?
-            .iter()
-            .any(|tag_ref| tag_ref.name == tag))
-    }
-
-    /// Look up a Git reference, returning it if it exists.
-    ///
-    /// This returns a [`Ref`], which contains (1) the _kind_ of reference,
-    /// and (2) the inner referent, i.e. the commit that the reference points to.
-    ///
-    /// Note that this API uses GitHub's own precedence rule for tags versus branches;
-    /// branches are always given precedence over tags with the same name.
-    #[instrument(skip(self))]
-    pub(crate) async fn lookup_ref(
-        &self,
-        slug: &Slug<'_>,
-        git_ref: &str,
-    ) -> Result<Option<Ref>, ClientError> {
-        let branches = self.list_branches_internal(slug).await?;
-        let tags = self.list_tags_internal(slug).await?;
-
-        tracing::debug!("Finding commit for reference {git_ref}");
-
-        // GitHub Actions resolves branches before tags.
-        for branch in branches {
-            if branch.name == git_ref {
-                return Ok(Some(Ref::Branch(branch)));
-            }
-        }
-
-        for tag in tags {
-            if tag.name == git_ref {
-                return Ok(Some(Ref::Tag(tag)));
-            }
-        }
-
-        Ok(None)
-    }
-
-    /// Map a tag SHA to its corresponding commit SHA.
+    /// Map a tag OID to its underlying commit OID.
     ///
     /// This API "unpeels" annotated tags (of which there may be more than one)
     /// until the final tag referent is a commit object rather than a tag object.
     #[instrument(skip(self))]
-    pub(crate) async fn tag_sha_to_commit_sha(
+    pub(crate) async fn tag_oid_to_commit_oid(
         &self,
         slug: &Slug<'_>,
-        maybe_tag_sha: &str,
-    ) -> Result<Option<String>, ClientError> {
+        maybe_tag_oid: OidRef<'_>,
+    ) -> Result<Option<Oid>, ClientError> {
         #[derive(Deserialize)]
         struct TagLookup {
             /// The object the tag refers to.
@@ -704,7 +274,7 @@ impl Client {
 
         #[derive(Deserialize)]
         struct TagReferent {
-            sha: String,
+            sha: Oid,
             r#type: ReferentType,
         }
 
@@ -717,12 +287,12 @@ impl Client {
             Tag,
         }
 
-        let mut next_tag_sha = maybe_tag_sha.to_string();
+        let mut next_tag_oid = None;
         loop {
+            let tag_oid = next_tag_oid.as_ref().map_or(maybe_tag_oid, Oid::as_ref);
             let url = format!(
-                "{api_base}/repos/{slug}/git/tags/{tag_sha}",
+                "{api_base}/repos/{slug}/git/tags/{tag_oid}",
                 api_base = self.api_base,
-                tag_sha = next_tag_sha
             );
 
             match self.api_client.get(url).send().await?.error_for_status() {
@@ -735,34 +305,20 @@ impl Client {
                         // Our tag is pointing at another tag; continue.
                         ReferentType::Tag => {
                             tracing::trace!(
-                                "{next_tag_sha} points to {next} ({next_tag})",
-                                next = lookup.object.sha,
+                                "{tag_oid} points to {next} ({next_tag})",
+                                next = lookup.object.sha.as_ref(),
                                 next_tag = lookup.tag
                             );
-                            next_tag_sha = lookup.object.sha;
+                            next_tag_oid = Some(lookup.object.sha);
                         }
                     }
                 }
-                // Tag lookup failed; this either means that the SHA doesn't exist at all
-                // *or* the user gave us a commit SHA, which this endpoint doesn't accept.
+                // Tag lookup failed; this either means that the OID doesn't exist at all
+                // *or* the user gave us a commit OID, which this endpoint doesn't accept.
                 Err(e) if e.status() == Some(StatusCode::NOT_FOUND) => return Ok(None),
                 Err(e) => return Err(e.into()),
             }
         }
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn longest_tag_for_commit(
-        &self,
-        slug: &Slug<'_>,
-        subpath: Option<&str>,
-        commit: &str,
-    ) -> Result<Option<Tag>, ClientError> {
-        // This was once slow, but is now fast (enough) since we use
-        // a raw Git `ls-refs` under the hood.
-        let tags = self.list_tags(slug).await?;
-
-        Ok(best_tag_for_commit(tags, subpath, commit))
     }
 
     #[instrument(skip(self))]
@@ -774,12 +330,12 @@ impl Client {
         // NOTE(ww): This API is undocumented.
         // See: https://github.com/orgs/community/discussions/78161
         let url = format!(
-            "https://{host}/{slug}/branch_commits/{commit}",
-            host = self.host
+            "{base_url}/{slug}/branch_commits/{commit}",
+            base_url = self.host.to_base_url()
         );
 
         // We ask GitHub for JSON, because it sends HTML by default for this endpoint.
-        self.base_client
+        self.web_client
             .get(&url)
             .header(ACCEPT, "application/json")
             .send()
@@ -788,20 +344,6 @@ impl Client {
             .json()
             .await
             .map_err(Into::into)
-    }
-
-    #[instrument(skip(self))]
-    pub(crate) async fn repo_exists(&self, slug: &Slug<'_>) -> Result<bool, ClientError> {
-        match self.list_refs(slug).await {
-            Ok(_) => Ok(true),
-            Err(ClientError::Inner(inner))
-                if matches!(inner.as_ref(), ClientError::RepoMissingOrPrivate { .. }) =>
-            {
-                Ok(false)
-            }
-            Err(ClientError::RepoMissingOrPrivate { .. }) => Ok(false),
-            Err(e) => Err(e),
-        }
     }
 
     #[instrument(skip(self))]
@@ -1184,87 +726,6 @@ impl Client {
     }
 }
 
-/// A single branch, as returned by GitHub's branches endpoints.
-///
-/// This model is intentionally incomplete.
-///
-/// See <https://docs.github.com/en/rest/branches/branches?apiVersion=2022-11-28>.
-#[derive(Clone)]
-pub(crate) struct Branch {
-    pub(crate) name: String,
-    pub(crate) commit: Commit,
-}
-
-/// A single tag, as returned by GitHub's tags endpoints.
-///
-/// This model is intentionally incomplete.
-#[derive(Clone)]
-pub(crate) struct Tag {
-    pub(crate) name: String,
-    pub(crate) commit: Commit,
-}
-
-/// Pick the tag that best describes `commit` for the action at `subpath`.
-///
-/// This involves two heuristics:
-///
-/// 1. The tag that most closely matches the "intent" of the action reference.
-///    This is complicated because GitHub allows a single repository to host multiple
-///    actions, and some repositories choose to version their actions fully independently
-///    while *also* allowing them to overlap (in the sense that a single commit may
-///    be pointed to by several tags, e.g. `foo/v1` and `bar/v1` might both point to
-///    `abcd...`).
-///
-///    We handle this with a *very* naive prefix match: we look for a tag that
-///    matches `{subpath}/...` or `{leaf}/...`, where `{leaf}` is the last
-///    directory in the subpath.
-///
-/// 2. The longest tag. Many repositories (inadvisedly) attempt to imitate SemVer
-///    by publishing several tags, which then get moved around to imitate version bumps.
-///    For example, `v4` and `v4.0.0` might both point to `abcd...`, but `v4` will eventually
-///    be moved whereas `v4.0.0` will (hopefully) remain fixed. This kind of mutable reference
-///    is bad, but people do it, and we don't want to resolve to a likely mutable reference
-///    if we can avoid it
-///
-///    We handle this by selecting the longest tag for a commit.
-///
-/// Put together, we prefer the longest tag that has a matching prefix,
-/// followed by a tag that has a matching prefix, followed by any longest tag.
-fn best_tag_for_commit(tags: Vec<Tag>, subpath: Option<&str>, commit: &str) -> Option<Tag> {
-    // Heuristic: `owner/repo/stash/save` might be released as either `save/vX.Y.Z`
-    // or `stash/save/vX.Y.Z`.
-    let preferred_prefixes = subpath.map(|subpath| {
-        let leaf = subpath.rsplit_once('/').map_or(subpath, |(_, leaf)| leaf);
-        [subpath, leaf]
-    });
-
-    tags.into_iter()
-        .filter(|tag| tag.commit.sha == commit)
-        .max_by_key(|tag| {
-            let is_preferred = match preferred_prefixes.as_ref() {
-                Some(prefixes) => prefixes.iter().any(|prefix| {
-                    tag.name
-                        .strip_prefix(prefix)
-                        .is_some_and(|suffix| suffix.starts_with('/'))
-                }),
-                // An action at the repository root is described by an unprefixed tag.
-                None => !tag.name.contains('/'),
-            };
-
-            // Prefer a tag for this action, then use length to choose its most
-            // specific version (`v1.2.3` rather than `v1`).
-            (is_preferred, tag.name.len())
-        })
-}
-
-/// A single commit, as returned by GitHub's commits endpoints.
-///
-/// This model is intentionally incomplete.
-#[derive(Clone)]
-pub(crate) struct Commit {
-    pub(crate) sha: String,
-}
-
 /// The response structure from GitHub's undocumented `branch_commits` API.
 ///
 /// This model is intentionally incomplete.
@@ -1366,84 +827,15 @@ impl VulnerablePackage {
 
 #[cfg(test)]
 mod tests {
+    use reqwest::header::AUTHORIZATION;
+
     use crate::{
-        github::{Client, Commit, GitHubHost, GitHubToken, Tag, best_tag_for_commit},
+        cli::GitHubToken,
+        git::types::OidRef,
+        github::{Client, GitHubHost},
+        http::Credential,
         models::repo_ref::Slug,
     };
-
-    #[test]
-    fn test_best_tag_for_commit() {
-        fn tags(names: &[(&str, &str)]) -> Vec<Tag> {
-            names
-                .iter()
-                .map(|(name, sha)| Tag {
-                    name: (*name).into(),
-                    commit: Commit { sha: (*sha).into() },
-                })
-                .collect()
-        }
-        // A monorepo of actions, where every action is tagged under its own prefix
-        // and all of them happen to share a commit.
-        let monorepo = [
-            ("allowlist-check/v1", "abcd"),
-            ("allowlist-check/v1.0.0", "abcd"),
-            ("restore/v1", "abcd"),
-            ("restore/v1.0.0", "abcd"),
-            ("save/v1", "abcd"),
-            ("save/v1.0.0", "abcd"),
-        ];
-
-        for (subpath, expected) in [
-            // The action's own tag wins over a longer-named sibling's.
-            (Some("stash/save"), "save/v1.0.0"),
-            (Some("save"), "save/v1.0.0"),
-            (Some("stash/restore"), "restore/v1.0.0"),
-            (Some("restore"), "restore/v1.0.0"),
-            (Some("allowlist-check"), "allowlist-check/v1.0.0"),
-        ] {
-            assert_eq!(
-                best_tag_for_commit(tags(&monorepo), subpath, "abcd")
-                    .unwrap()
-                    .name,
-                expected
-            );
-        }
-
-        // Nothing names this action, so a sibling is better than no suggestion at all.
-        assert_eq!(
-            best_tag_for_commit(tags(&monorepo), Some("pelican"), "abcd")
-                .unwrap()
-                .name,
-            "allowlist-check/v1.0.0"
-        );
-
-        // Ordinary repositories are unaffected: longest tag at the commit still wins.
-        let plain = [("v1", "abcd"), ("v1.2.3", "abcd"), ("v2.0.0", "beef")];
-        assert_eq!(
-            best_tag_for_commit(tags(&plain), None, "abcd")
-                .unwrap()
-                .name,
-            "v1.2.3"
-        );
-        assert_eq!(
-            best_tag_for_commit(tags(&plain), Some("sub"), "abcd")
-                .unwrap()
-                .name,
-            "v1.2.3"
-        );
-
-        // A root action prefers an unprefixed tag over a subdirectory action's.
-        let mixed = [("v1.0.0", "abcd"), ("some-action/v1.0.0", "abcd")];
-        assert_eq!(
-            best_tag_for_commit(tags(&mixed), None, "abcd")
-                .unwrap()
-                .name,
-            "v1.0.0"
-        );
-
-        // Tags on other commits are never considered.
-        assert!(best_tag_for_commit(tags(&plain), None, "dead").is_none());
-    }
 
     #[test]
     fn test_github_host() {
@@ -1478,18 +870,27 @@ mod tests {
             ("gho_testtest", "gho_testtest"),
             ("gho_test\ntest", "gho_test\ntest"),
         ] {
-            assert_eq!(GitHubToken::new(token).unwrap().0, expected);
+            assert_eq!(GitHubToken::new(token).unwrap().as_str(), expected);
         }
+
+        let token = GitHubToken::new("hackme").unwrap();
 
         // Ensure our Debug impl redacts.
         insta::assert_compact_debug_snapshot!(
-            GitHubToken::new("hackme").unwrap(),
+            &token,
             @r#"GitHubToken("***")"#
         );
 
+        let client = Client::new(
+            &GitHubHost::default(),
+            Credential::Bearer(token.as_str().to_owned()),
+        )
+        .unwrap();
+        let request = client.api_client.get(&client.api_base).build().unwrap();
+
         // Ensure the header value also redacts.
         insta::assert_compact_debug_snapshot!(
-            GitHubToken::new("hackme").unwrap().to_header_value().unwrap(),
+            &request.headers()[AUTHORIZATION],
             @"Sensitive"
         );
     }
@@ -1503,56 +904,70 @@ mod tests {
 
     #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
     #[tokio::test]
-    async fn test_tag_sha_to_commit_sha() {
+    async fn test_tag_oid_to_commit_oid_sha1() {
+        let token = GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
         let client = Client::new(
             &GitHubHost::default(),
-            &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
+            Credential::Bearer(token.as_str().to_owned()),
         )
         .unwrap();
 
         let slug = Slug::parse("woodruffw-experiments/zizmor-recursive-tags").unwrap();
 
-        // No hop: 3fdd4fca8fc76b254cefefca92381c41b28d1f0d is already a
-        // commit SHA, so we get `Ok(None)`.
-        assert_eq!(
-            client
-                .tag_sha_to_commit_sha(&slug, "3fdd4fca8fc76b254cefefca92381c41b28d1f0d")
-                .await
-                .unwrap(),
-            None
-        );
+        let commit = OidRef::parse("3fdd4fca8fc76b254cefefca92381c41b28d1f0d").unwrap();
+        for (input, expected) in [
+            // No hop: the commit itself is not a tag.
+            (commit.as_str(), None),
+            // One hop: v1.0.0 points directly at the commit.
+            ("06f9d47abf340b709b412900a7b3ce33557d32b5", Some(commit)),
+            // Two hops: v1.0 points at v1.0.0.
+            ("bcb36f3d551340e11b88c376e74e8ae77fc6cf0b", Some(commit)),
+            // Three hops: v1 points at v1.0.
+            ("1accca34bff60347d96faaf713d328ca1250d37b", Some(commit)),
+        ] {
+            let oid = OidRef::parse(input).unwrap();
+            let result = client.tag_oid_to_commit_oid(&slug, oid).await.unwrap();
+            assert_eq!(result.as_ref().map(|oid| oid.as_ref()), expected);
+        }
+    }
 
-        // One hop: 06f9d47abf340b709b412900a7b3ce33557d32b5 (v1.0.0) points directly
-        // at commit 3fdd4fca8fc76b254cefefca92381c41b28d1f0d.
-        assert_eq!(
-            client
-                .tag_sha_to_commit_sha(&slug, "06f9d47abf340b709b412900a7b3ce33557d32b5")
-                .await
-                .unwrap(),
-            Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
-        );
+    #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
+    #[tokio::test]
+    async fn test_tag_oid_to_commit_oid_sha256() {
+        let token = GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
+        let client = Client::new(
+            &GitHubHost::default(),
+            Credential::Bearer(token.as_str().to_owned()),
+        )
+        .unwrap();
 
-        // Two hops: bcb36f3d551340e11b88c376e74e8ae77fc6cf0b (v1.0) points at
-        // 06f9d47abf340b709b412900a7b3ce33557d32b5 (v1.0.0), which points at
-        // 3fdd4fca8fc76b254cefefca92381.
-        assert_eq!(
-            client
-                .tag_sha_to_commit_sha(&slug, "bcb36f3d551340e11b88c376e74e8ae77fc6cf0b")
-                .await
-                .unwrap(),
-            Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
-        );
+        let slug = Slug::parse("woodruffw-experiments/zizmor-recursive-tags-sha256").unwrap();
 
-        // Three hops: 1accca34bff60347d96faaf713d328ca1250d37b (v1) points at
-        // bcb36f3d551340e11b88c376e74e8ae77fc6cf0b (v1.0), which points at
-        // 06f9d47abf340b709b412900a7b3ce33557d32b5 (v1.0.0), which points at
-        // 3fdd4fca8fc76b254cefefca92381c41b.
-        assert_eq!(
-            client
-                .tag_sha_to_commit_sha(&slug, "1accca34bff60347d96faaf713d328ca1250d37b")
-                .await
-                .unwrap(),
-            Some("3fdd4fca8fc76b254cefefca92381c41b28d1f0d".into())
-        );
+        let commit =
+            OidRef::parse("42da48a51cdd9cbbc54653009000b53d12fbf0ec79402868aab1f051c2cbe23a")
+                .unwrap();
+        for (input, expected) in [
+            // No hop: the commit itself is not a tag.
+            (commit.as_str(), None),
+            // One hop: v1.0.0 points directly at the commit.
+            (
+                "72f9d21f92de1525bea432dacb8070f30163f410f4a2340cbe920ab6513d99fb",
+                Some(commit),
+            ),
+            // Two hops: v1.0 points at v1.0.0.
+            (
+                "8fe9f0a346c3d1f26e91b40d2612772eae7ea7a909504eba281334e07d526b70",
+                Some(commit),
+            ),
+            // Three hops: v1 points at v1.0.
+            (
+                "0cab9ac3f70fa431b3490313002558520a9f1ae12dfb30ba6a59cb226f50c27b",
+                Some(commit),
+            ),
+        ] {
+            let oid = OidRef::parse(input).unwrap();
+            let result = client.tag_oid_to_commit_oid(&slug, oid).await.unwrap();
+            assert_eq!(result.as_ref().map(|oid| oid.as_ref()), expected);
+        }
     }
 }

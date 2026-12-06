@@ -9,7 +9,7 @@ use crate::{
         Confidence, Finding, Fix, Persona, Severity,
         location::{Comment, Feature, Locatable, Location, Routable as _},
     },
-    github,
+    git,
     models::{
         AsDocument, StepCommon,
         action::CompositeStep,
@@ -21,7 +21,7 @@ use crate::{
 };
 
 pub(crate) struct RefVersionMismatch {
-    client: github::Client,
+    client: git::Client,
 }
 
 audit_meta!(
@@ -109,7 +109,7 @@ impl RefVersionMismatch {
         S: Locatable<'doc> + AsDocument<'a, 'doc>,
     {
         // Only check steps that have commit refs (not symbolic refs like v1.0.0)
-        let Some(commit_sha) = uses.commit_ref() else {
+        let Some(commit_oid) = uses.oid() else {
             return Ok(None);
         };
 
@@ -124,10 +124,10 @@ impl RefVersionMismatch {
         let (version, comment) = match comment_version_state {
             VersionCommentState::Version { version, comment } => (version, comment),
             VersionCommentState::Missing | VersionCommentState::NonVersionComments => {
-                // SHA-pinned action without a recognized version comment.
+                // Hash-pinned action without a recognized version comment.
                 let Some(tag) = self
                     .client
-                    .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_sha)
+                    .longest_tag_for_oid(uses.slug(), uses.subpath(), commit_oid)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -137,11 +137,11 @@ impl RefVersionMismatch {
                 let (annotation, tip) = match comment_version_state {
                     VersionCommentState::Missing => (
                         "missing version comment",
-                        format!("add version comment '# {}'", tag.name),
+                        format!("add version comment '# {tag}'"),
                     ),
                     VersionCommentState::NonVersionComments => (
                         "comment does not contain a version",
-                        format!("rewrite comment to include '# {}'", tag.name),
+                        format!("rewrite comment to include '# {tag}'"),
                     ),
                     VersionCommentState::Version { .. } => unreachable!(),
                 };
@@ -161,7 +161,7 @@ impl RefVersionMismatch {
                     .tip(tip);
 
                 if matches!(comment_version_state, VersionCommentState::Missing) {
-                    builder = builder.fix(Self::add_version_comment_fix(parent, &tag.name));
+                    builder = builder.fix(Self::add_version_comment_fix(parent, &tag));
                 }
 
                 return Ok(Some(builder.build(parent).map_err(Self::err)?));
@@ -170,12 +170,12 @@ impl RefVersionMismatch {
 
         let git_ref = self
             .client
-            .lookup_ref(&uses.into(), version)
+            .lookup_ref(uses.slug(), version)
             .await
             .map_err(Self::err)?;
 
         // If the ref matches, there's nothing to do.
-        if git_ref.as_ref().map(|r| r.commit()) == Some(commit_sha) {
+        if git_ref.as_ref().map(|r| r.commit()) == Some(commit_oid) {
             return Ok(None);
         }
 
@@ -196,7 +196,7 @@ impl RefVersionMismatch {
                 uses_location.symbolic.clone().primary().annotated(format!(
                     "{kind} points to commit {short_commit}",
                     kind = commit_for_ref.kind(),
-                    short_commit = &commit_for_ref.commit()[..12]
+                    short_commit = &commit_for_ref.commit().as_str()[..12]
                 )),
                 Feature::from_subfeature(&subfeature, parent),
             ),
@@ -218,7 +218,7 @@ impl RefVersionMismatch {
 
         if let Some(suggestion) = self
             .client
-            .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_sha)
+            .longest_tag_for_oid(uses.slug(), uses.subpath(), commit_oid)
             .await
             .map_err(Self::err)?
         {
@@ -226,10 +226,10 @@ impl RefVersionMismatch {
                 uses_location
                     .symbolic
                     .subfeature(Subfeature::new(0, uses.raw()))
-                    .annotated(format!("is pointed to by tag {tag}", tag = suggestion.name)),
+                    .annotated(format!("is pointed to by tag {suggestion}")),
             );
             // Add auto-fix to update the version comment to match the pinned hash
-            builder = builder.fix(self.update_version_comment_fix(parent, &suggestion.name));
+            builder = builder.fix(self.update_version_comment_fix(parent, &suggestion));
         }
 
         Ok(Some(builder.build(parent).map_err(Self::err)?))
@@ -257,7 +257,7 @@ impl Audit for RefVersionMismatch {
         }
 
         state
-            .gh_client
+            .git_client
             .clone()
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
             .map(|client| Self { client })
