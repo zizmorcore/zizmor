@@ -92,10 +92,27 @@ impl BaseClientBuilder {
 
     /// Construct a new [`BaseClient`].
     pub(crate) fn build(self) -> Result<BaseClient, reqwest::Error> {
+        let retry_policy = retry::for_host(self.retry_host)
+            .max_retries_per_request(3)
+            // The cap applies to each request independently.
+            .no_budget()
+            .classify_fn(|attempt| match (attempt.method(), attempt.status()) {
+                // Only GET and HEAD are eligible for automatic replay.
+                (&Method::GET | &Method::HEAD, Some(status))
+                    if status.is_server_error()
+                        || status == StatusCode::REQUEST_TIMEOUT
+                        || status == StatusCode::TOO_MANY_REQUESTS =>
+                {
+                    attempt.retryable()
+                }
+                // In the context of the retry classifier, "success" means "don't retry".
+                _ => attempt.success(),
+            });
+
         let client = reqwest::Client::builder()
             .user_agent(ZIZMOR_AGENT)
             .default_headers(self.default_headers)
-            .retry(retry_policy(self.retry_host))
+            .retry(retry_policy)
             .build()?;
 
         let mut builder = reqwest_middleware::ClientBuilder::new(client);
@@ -110,25 +127,6 @@ impl BaseClientBuilder {
 
         Ok(BaseClient(builder.build()))
     }
-}
-
-fn retry_policy(host: String) -> retry::Builder {
-    retry::for_host(host)
-        .max_retries_per_request(3)
-        // The cap applies to each request independently.
-        .no_budget()
-        .classify_fn(|attempt| match (attempt.method(), attempt.status()) {
-            // Only GET and HEAD are eligible for automatic replay.
-            (&Method::GET | &Method::HEAD, Some(status))
-                if status.is_server_error()
-                    || status == StatusCode::REQUEST_TIMEOUT
-                    || status == StatusCode::TOO_MANY_REQUESTS =>
-            {
-                attempt.retryable()
-            }
-            // In the context of the retry classifier, "success" means "don't retry".
-            _ => attempt.success(),
-        })
 }
 
 pub(crate) struct CacheMiddleware(Cache<MokaManager>);
@@ -155,11 +153,13 @@ impl Middleware for CacheMiddleware {
         next: Next<'_>,
     ) -> reqwest_middleware::Result<Response> {
         tracing::debug!("Request URL: {}", request.url());
+
         let response = self.0.handle(request, extensions, next).await?;
         if let Some(status) = response.headers().get("x-cache") {
             let result = if status == "HIT" { "Hit" } else { "Miss" };
             tracing::debug!("cache was {result}");
         }
+
         Ok(response)
     }
 }
