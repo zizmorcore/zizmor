@@ -15,7 +15,7 @@ use thiserror::Error;
 use tracing::instrument;
 
 use crate::{
-    http::{Authentication, BaseClient},
+    http::{BaseClient, Credential},
     utils::ZIZMOR_AGENT,
 };
 
@@ -53,10 +53,10 @@ pub(crate) struct Client {
 }
 
 impl Client {
-    pub(crate) fn new(host: &str, authentication: Authentication) -> Result<Self, ClientError> {
+    pub(crate) fn new(host: &str, credential: Credential) -> Result<Self, ClientError> {
         Ok(Self {
             http: BaseClient::builder(host)
-                .authentication(authentication)?
+                .authentication(credential)?
                 .build()?,
             base_url: format!("https://{}", host.trim_end_matches('/')),
             ref_cache: MokaCache::new(100),

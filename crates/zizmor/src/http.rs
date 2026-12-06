@@ -17,12 +17,12 @@ use reqwest_middleware::{
 
 use crate::utils::ZIZMOR_AGENT;
 
-pub(crate) enum Authentication {
+pub(crate) enum Credential {
     Basic { username: String, password: String },
     Bearer(String),
 }
 
-impl RequestInitialiser for Authentication {
+impl RequestInitialiser for Credential {
     fn init(&self, request: RequestBuilder) -> RequestBuilder {
         match self {
             Self::Basic { username, password } => request.basic_auth(username, Some(password)),
@@ -63,7 +63,7 @@ impl BaseClient {
 pub(crate) struct BaseClientBuilder {
     retry_host: String,
     default_headers: HeaderMap,
-    authentication: Option<Authentication>,
+    authentication: Option<Credential>,
     middleware: Vec<Arc<dyn Middleware>>,
 }
 
@@ -76,9 +76,9 @@ impl BaseClientBuilder {
     /// Configure credentials for a client dedicated to one origin.
     pub(crate) fn authentication(
         mut self,
-        authentication: Authentication,
+        authentication: Credential,
     ) -> Result<Self, InvalidHeaderValue> {
-        if let Authentication::Bearer(token) = &authentication {
+        if let Credential::Bearer(token) = &authentication {
             // Validate the token during configuration.
             HeaderValue::from_str(token)?;
         }
@@ -91,19 +91,24 @@ impl BaseClientBuilder {
         self
     }
 
+    /// Construct a new [`BaseClient`].
     pub(crate) fn build(self) -> Result<BaseClient, reqwest::Error> {
         let client = reqwest::Client::builder()
             .user_agent(ZIZMOR_AGENT)
             .default_headers(self.default_headers)
             .retry(retry_policy(self.retry_host))
             .build()?;
+
         let mut builder = reqwest_middleware::ClientBuilder::new(client);
+
         if let Some(authentication) = self.authentication {
             builder = builder.with_init(authentication);
         }
+
         for middleware in self.middleware {
             builder = builder.with_arc(middleware);
         }
+
         Ok(BaseClient(builder.build()))
     }
 }

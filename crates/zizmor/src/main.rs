@@ -29,8 +29,7 @@ use crate::{
         OutputFormat, completions,
     },
     config::{Config, ConfigError, ConfigErrorInner},
-    github::Client,
-    http::Authentication,
+    http::Credential,
     models::AsDocument as _,
     registry::input::CollectionError,
     utils::once::warn_once,
@@ -75,7 +74,7 @@ const THANKS: &[(&str, &str)] = &[
 async fn collect_inputs(
     inputs: &[String],
     options: &CollectionOptions,
-    gh_client: Option<&Client>,
+    gh_client: Option<&github::Client>,
 ) -> Result<InputRegistry, CollectionError> {
     let mut registry = InputRegistry::new();
 
@@ -305,12 +304,16 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
     let global_config = Config::global(app)?;
 
     let (gh_client, git_client) = if let Some(token) = &app.network.gh_token {
-        let github = Client::new(&app.network.gh_hostname, token)?;
+        let token = token.as_str();
+        let github = github::Client::new(
+            &app.network.gh_hostname,
+            Credential::Bearer(token.to_owned()),
+        )?;
         let git = git::Client::new(
             &app.network.gh_hostname.to_string(),
-            Authentication::Basic {
+            Credential::Basic {
                 username: "x-access-token".into(),
-                password: token.as_str().to_owned(),
+                password: token.to_owned(),
             },
         )
         .map_err(Error::GitClient)?;

@@ -11,7 +11,7 @@ use clap_verbosity_flag::InfoLevel;
 
 use crate::config::Config;
 use crate::finding::Persona;
-use crate::github::{GitHubHost, GitHubToken};
+use crate::github::GitHubHost;
 use crate::registry::input::InputKind;
 use crate::utils;
 
@@ -217,6 +217,30 @@ pub(crate) struct NetworkArgs {
     /// of zizmor.
     #[arg(long, hide = true)]
     pub(crate) cache_dir: Option<String>,
+}
+
+/// A sanitized GitHub access token.
+#[derive(Clone)]
+pub(crate) struct GitHubToken(String);
+
+impl GitHubToken {
+    pub(crate) fn new(token: &str) -> Result<Self, String> {
+        let token = token.trim();
+        if token.is_empty() {
+            return Err("GitHub token cannot be empty".into());
+        }
+        Ok(Self(token.to_owned()))
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for GitHubToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("GitHubToken").field(&"***").finish()
+    }
 }
 
 #[derive(Args, Debug)]

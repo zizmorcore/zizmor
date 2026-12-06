@@ -372,14 +372,14 @@ mod tests {
     #[cfg(feature = "online-tests")]
     #[tokio::test]
     async fn test_is_checkout_v6_or_higher_online() {
-        use crate::{github, http::Authentication};
+        use crate::{cli::GitHubToken, http::Credential};
 
-        let token = github::GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
+        let token = GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
         let artipacked = Artipacked {
             client: Some(
                 Client::new(
                     "github.com",
-                    Authentication::Basic {
+                    Credential::Basic {
                         username: "x-access-token".into(),
                         password: token.as_str().to_owned(),
                     },

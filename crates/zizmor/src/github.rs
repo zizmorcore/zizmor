@@ -21,7 +21,7 @@ use tracing::instrument;
 use crate::{
     CollectionOptions,
     git::types::{Oid, OidRef},
-    http::{Authentication, BaseClient, CacheMiddleware},
+    http::{BaseClient, CacheMiddleware, Credential},
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -150,30 +150,6 @@ impl FromStr for GitHubHost {
     }
 }
 
-/// A sanitized GitHub access token.
-#[derive(Clone)]
-pub(crate) struct GitHubToken(String);
-
-impl GitHubToken {
-    pub(crate) fn new(token: &str) -> anyhow::Result<Self, String> {
-        let token = token.trim();
-        if token.is_empty() {
-            return Err("GitHub token cannot be empty".into());
-        }
-        Ok(Self(token.to_owned()))
-    }
-
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for GitHubToken {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("GitHubToken").field(&"***").finish()
-    }
-}
-
 /// Errors that can occur while using a GitHub API client.
 #[derive(Debug, Error)]
 pub(crate) enum ClientError {
@@ -212,14 +188,14 @@ pub(crate) struct Client {
 }
 
 impl Client {
-    pub(crate) fn new(host: &GitHubHost, token: &GitHubToken) -> Result<Self, ClientError> {
+    pub(crate) fn new(host: &GitHubHost, credential: Credential) -> Result<Self, ClientError> {
         let mut api_client_headers = HeaderMap::new();
         api_client_headers.insert("X-GitHub-Api-Version", "2022-11-28".parse()?);
         api_client_headers.insert(ACCEPT, "application/vnd.github+json".parse()?);
 
         let api_client = BaseClient::builder(host.to_api_host())
             .default_headers(api_client_headers)
-            .authentication(Authentication::Bearer(token.as_str().to_owned()))?
+            .authentication(credential)?
             .with_middleware(CacheMiddleware::new(
                 CacheMode::ForceCache,
                 1000,
@@ -857,8 +833,10 @@ mod tests {
     use reqwest::header::AUTHORIZATION;
 
     use crate::{
+        cli::GitHubToken,
         git::types::OidRef,
-        github::{Client, GitHubHost, GitHubToken},
+        github::{Client, GitHubHost},
+        http::Credential,
         models::repo_ref::Slug,
     };
 
@@ -895,7 +873,7 @@ mod tests {
             ("gho_testtest", "gho_testtest"),
             ("gho_test\ntest", "gho_test\ntest"),
         ] {
-            assert_eq!(GitHubToken::new(token).unwrap().0, expected);
+            assert_eq!(GitHubToken::new(token).unwrap().as_str(), expected);
         }
 
         let token = GitHubToken::new("hackme").unwrap();
@@ -906,7 +884,11 @@ mod tests {
             @r#"GitHubToken("***")"#
         );
 
-        let client = Client::new(&GitHubHost::default(), &token).unwrap();
+        let client = Client::new(
+            &GitHubHost::default(),
+            Credential::Bearer(token.as_str().to_owned()),
+        )
+        .unwrap();
         let request = client.api_client.get(&client.api_base).build().unwrap();
 
         // Ensure the header value also redacts.
@@ -926,9 +908,10 @@ mod tests {
     #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
     #[tokio::test]
     async fn test_tag_oid_to_commit_oid_sha1() {
+        let token = GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
         let client = Client::new(
             &GitHubHost::default(),
-            &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
+            Credential::Bearer(token.as_str().to_owned()),
         )
         .unwrap();
 
@@ -954,9 +937,10 @@ mod tests {
     #[cfg_attr(not(feature = "gh-token-tests"), ignore)]
     #[tokio::test]
     async fn test_tag_oid_to_commit_oid_sha256() {
+        let token = GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
         let client = Client::new(
             &GitHubHost::default(),
-            &GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
+            Credential::Bearer(token.as_str().to_owned()),
         )
         .unwrap();
 
