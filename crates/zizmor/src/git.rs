@@ -53,12 +53,12 @@ pub(crate) struct Client {
 }
 
 impl Client {
-    pub(crate) fn new(host: &str, credential: Credential) -> Result<Self, ClientError> {
+    pub(crate) fn new(base_url: String, credential: Credential) -> Result<Self, ClientError> {
         Ok(Self {
-            http: BaseClient::builder(host)
+            http: BaseClient::builder(&base_url)
                 .authentication(credential)?
                 .build()?,
-            base_url: format!("https://{}", host.trim_end_matches('/')),
+            base_url,
             ref_cache: MokaCache::new(100),
         })
     }

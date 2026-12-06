@@ -89,15 +89,14 @@ pub(crate) enum GitHubHost {
 
 impl GitHubHost {
     pub(crate) fn new(hostname: &str) -> anyhow::Result<Self, String> {
-        let normalized = hostname.to_lowercase();
-
         // NOTE: ideally we'd do a full domain validity check here.
         // For now, this just checks the most likely kind of user
-        // confusion (supplying a URL instead of a bare domain name).
-        if normalized.starts_with("https://") || normalized.starts_with("http://") {
+        // confusion (supplying a URL or path instead of a bare domain name).
+        if hostname.contains('/') {
             return Err("must be a domain name, not a URL".into());
         }
 
+        let normalized = hostname.to_lowercase();
         if normalized.eq_ignore_ascii_case("github.com") || normalized.ends_with(".ghe.com") {
             Ok(Self::Standard(hostname.into()))
         } else {
@@ -105,24 +104,21 @@ impl GitHubHost {
         }
     }
 
-    fn to_api_host(&self) -> String {
-        match self {
-            Self::Enterprise(host) => host.clone(),
-            Self::Standard(host) => format!("api.{host}"),
-        }
+    pub(crate) fn to_base_url(&self) -> String {
+        format!("https://{self}")
     }
 
     fn to_api_url(&self) -> String {
         match self {
-            Self::Enterprise(_) => format!("https://{host}/api/v3", host = self.to_api_host()),
-            Self::Standard(_) => format!("https://{host}", host = self.to_api_host()),
+            Self::Enterprise(_) => format!("{}/api/v3", self.to_base_url()),
+            Self::Standard(host) => format!("https://api.{host}"),
         }
     }
 
     fn to_graphql_url(&self) -> String {
         match self {
-            Self::Enterprise(host) => format!("https://{host}/api/graphql"),
-            Self::Standard(_) => format!("https://{}/graphql", self.to_api_host()),
+            Self::Enterprise(_) => format!("{}/api/graphql", self.to_base_url()),
+            Self::Standard(_) => format!("{}/graphql", self.to_api_url()),
         }
     }
 }
@@ -193,7 +189,8 @@ impl Client {
         api_client_headers.insert("X-GitHub-Api-Version", "2022-11-28".parse()?);
         api_client_headers.insert(ACCEPT, "application/vnd.github+json".parse()?);
 
-        let api_client = BaseClient::builder(host.to_api_host())
+        let api_base = host.to_api_url();
+        let api_client = BaseClient::builder(&api_base)
             .default_headers(api_client_headers)
             .authentication(credential)?
             .with_middleware(CacheMiddleware::new(
@@ -208,9 +205,9 @@ impl Client {
             .build()?;
 
         Ok(Self {
-            api_base: host.to_api_url(),
+            api_base,
             host: host.clone(),
-            web_client: BaseClient::builder(host.to_string()).build()?,
+            web_client: BaseClient::builder(&host.to_base_url()).build()?,
             api_client,
             gha_advisories: Arc::default(),
         })
@@ -333,8 +330,8 @@ impl Client {
         // NOTE(ww): This API is undocumented.
         // See: https://github.com/orgs/community/discussions/78161
         let url = format!(
-            "https://{host}/{slug}/branch_commits/{commit}",
-            host = self.host
+            "{base_url}/{slug}/branch_commits/{commit}",
+            base_url = self.host.to_base_url()
         );
 
         // We ask GitHub for JSON, because it sends HTML by default for this endpoint.

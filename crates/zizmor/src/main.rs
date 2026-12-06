@@ -310,7 +310,7 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
             Credential::Bearer(token.to_owned()),
         )?;
         let git = git::Client::new(
-            &app.network.gh_hostname.to_string(),
+            app.network.gh_hostname.to_base_url(),
             Credential::Basic {
                 username: "x-access-token".into(),
                 password: token.to_owned(),

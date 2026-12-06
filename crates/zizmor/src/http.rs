@@ -35,13 +35,12 @@ impl RequestInitialiser for Credential {
 pub(crate) struct BaseClient(ClientWithMiddleware);
 
 impl BaseClient {
-    pub(crate) fn builder(host: impl Into<String>) -> BaseClientBuilder {
-        let host = host.into();
+    pub(crate) fn builder(base_url: &str) -> BaseClientBuilder {
         // reqwest matches retry scopes against the hostname without the port.
-        let retry_host = Url::parse(&format!("https://{host}"))
+        let retry_host = Url::parse(base_url)
             .ok()
             .and_then(|url| url.host_str().map(str::to_owned))
-            .unwrap_or(host);
+            .unwrap_or_else(|| base_url.to_owned());
 
         BaseClientBuilder {
             retry_host,

@@ -378,7 +378,7 @@ mod tests {
         let artipacked = Artipacked {
             client: Some(
                 Client::new(
-                    "github.com",
+                    "https://github.com".into(),
                     Credential::Basic {
                         username: "x-access-token".into(),
                         password: token.as_str().to_owned(),
