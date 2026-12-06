@@ -9,7 +9,7 @@ use crate::{
         Confidence, Finding, Fix, Persona, Severity,
         location::{Comment, Feature, Locatable, Location, Routable as _},
     },
-    github,
+    git,
     models::{
         AsDocument, StepCommon,
         action::CompositeStep,
@@ -21,7 +21,7 @@ use crate::{
 };
 
 pub(crate) struct RefVersionMismatch {
-    client: github::Client,
+    client: git::Client,
 }
 
 audit_meta!(
@@ -127,7 +127,7 @@ impl RefVersionMismatch {
                 // Hash-pinned action without a recognized version comment.
                 let Some(tag) = self
                     .client
-                    .longest_tag_for_oid(&uses.into(), uses.subpath(), commit_oid)
+                    .longest_tag_for_oid(uses.slug(), uses.subpath(), commit_oid)
                     .await
                     .map_err(Self::err)?
                 else {
@@ -170,7 +170,7 @@ impl RefVersionMismatch {
 
         let git_ref = self
             .client
-            .lookup_ref(&uses.into(), version)
+            .lookup_ref(uses.slug(), version)
             .await
             .map_err(Self::err)?;
 
@@ -218,7 +218,7 @@ impl RefVersionMismatch {
 
         if let Some(suggestion) = self
             .client
-            .longest_tag_for_oid(&uses.into(), uses.subpath(), commit_oid)
+            .longest_tag_for_oid(uses.slug(), uses.subpath(), commit_oid)
             .await
             .map_err(Self::err)?
         {
@@ -257,7 +257,7 @@ impl Audit for RefVersionMismatch {
         }
 
         state
-            .gh_client
+            .git_client
             .clone()
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
             .map(|client| Self { client })
