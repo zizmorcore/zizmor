@@ -174,7 +174,7 @@ impl std::fmt::Debug for GitHubToken {
     }
 }
 
-/// Errors that can occur while using the GitHub API client.
+/// Errors that can occur while using a GitHub API client.
 #[derive(Debug, Error)]
 pub(crate) enum ClientError {
     /// An error originating from the underlying HTTP client.

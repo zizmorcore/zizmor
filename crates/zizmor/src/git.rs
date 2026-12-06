@@ -21,6 +21,7 @@ use crate::{
 
 use self::types::OidRef;
 
+/// Errors that can occur while using a Git client.
 #[derive(Debug, Error)]
 pub(crate) enum ClientError {
     #[error("invalid Git authorization header")]
