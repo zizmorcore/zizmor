@@ -40,7 +40,7 @@ fn test_peels_tag_sha_to_commit_sha() -> anyhow::Result<()> {
         .input(input_under_test("impostor-commit/sha-is-tag.yml"))
         .offline(NetworkMode::AssertOnline)
         .run()?,
-    @"No findings to report. Good job! (3 suppressed)"
+    @"No findings to report. Good job! (4 suppressed)"
     );
 
     Ok(())
