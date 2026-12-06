@@ -68,6 +68,8 @@ impl Client {
     pub(crate) async fn list_refs(&self, repository: &str) -> Result<Arc<RemoteRefs>, ClientError> {
         self.ref_cache
             .try_get_with_by_ref(repository, async {
+                // NOTE(ww): This matches the shape of GitHub's repo paths,
+                // but we'll probably need to eventually generalize it for other forges.
                 let url = format!("{}/{repository}.git/git-upload-pack", self.base_url);
 
                 // Use Git protocol v2's ls-refs command, as git ls-remote does.
