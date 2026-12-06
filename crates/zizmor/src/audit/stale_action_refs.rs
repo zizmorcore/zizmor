@@ -13,7 +13,7 @@ use crate::{
     models::{
         AsDocument, StepCommon,
         action::CompositeStep,
-        uses::RepositoryUsesExt as _,
+        repo_ref::RepoRef,
         workflow::{ReusableWorkflowCallJob, Step},
     },
     state::AuditState,
@@ -31,7 +31,7 @@ audit_meta!(
 
 impl StaleActionRefs {
     async fn is_stale_action_ref(&self, uses: &RepositoryUses) -> Result<bool, AuditError> {
-        let Some(oid) = uses.oid() else {
+        let Some(oid) = RepoRef::from(uses).oid() else {
             return Ok(false);
         };
         let refs = self

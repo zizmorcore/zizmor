@@ -11,10 +11,7 @@ use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Fix, Persona, Severity, location::Routable as _},
     git::{Client, ClientError, types::Rev},
-    models::{
-        StepBodyCommon, StepCommon, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
-        version::Version,
-    },
+    models::{StepBodyCommon, StepCommon, repo_ref::RepoRef, version::Version},
     state::AuditState,
     utils::split_patterns,
 };
@@ -113,7 +110,8 @@ impl Artipacked {
                 continue;
             };
 
-            if uses.matches("actions/checkout") {
+            let repo_ref = RepoRef::from(uses);
+            if repo_ref.matches("actions/checkout") {
                 let with = match with {
                     LoE::Literal(with) => with,
                     LoE::Expr(_) => {
@@ -143,7 +141,7 @@ impl Artipacked {
                     }
                     _ => vulnerable_checkouts.push((step, Persona::default(), is_v6_or_higher)),
                 }
-            } else if uses.matches("actions/upload-artifact") {
+            } else if repo_ref.matches("actions/upload-artifact") {
                 let LoE::Literal(with) = with else {
                     continue;
                 };

@@ -13,7 +13,7 @@ use crate::{
     models::{
         AsDocument, StepCommon,
         action::CompositeStep,
-        uses::RepositoryUsesExt as _,
+        repo_ref::RepoRef,
         version::RawVersion,
         workflow::{ReusableWorkflowCallJob, Step},
     },
@@ -109,7 +109,7 @@ impl RefVersionMismatch {
         S: Locatable<'doc> + AsDocument<'a, 'doc>,
     {
         // Only check steps that have commit refs (not symbolic refs like v1.0.0)
-        let Some(commit_oid) = uses.oid() else {
+        let Some(commit_oid) = RepoRef::from(uses).oid() else {
             return Ok(None);
         };
 
