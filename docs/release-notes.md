@@ -35,6 +35,10 @@ of `zizmor`.
   loaded config under the `unsafe-checkout` name instead of its
   own name (#2596)
 
+- Fixed a bug where [unpinned-images] would produce an imprecise
+  finding when one or more Docker images are selected through
+  a `case(...)` expression (#2618)
+
 ## 1.33.1
 
 ### Bug Fixes 🐛
