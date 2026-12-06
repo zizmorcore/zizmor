@@ -5,8 +5,7 @@ use crate::{
     audit::{Audit, AuditError, AuditLoadError, audit_meta},
     finding::{Confidence, Finding, Persona, Severity},
     models::{
-        StepBodyCommon, StepCommon, action::CompositeStep, uses::RepositoryUsesExt as _,
-        workflow::Step,
+        StepBodyCommon, StepCommon, action::CompositeStep, repo_ref::RepoRef, workflow::Step,
     },
     state::AuditState,
     utils,
@@ -36,7 +35,8 @@ impl Misfeature {
                 uses: Uses::Repository(uses),
                 with: LoE::Literal(with),
             } => {
-                if uses.matches("actions/setup-python") && with.contains_key("pip-install") {
+                let repo_ref = RepoRef::from(uses);
+                if repo_ref.matches("actions/setup-python") && with.contains_key("pip-install") {
                     // The `pip-install` input was added to setup-python in v6.1.0.
                     // Users should never use it, since it attempts to install directly
                     // into a global (user or system) Python environment, which will behave

@@ -20,7 +20,7 @@ use indexmap::{IndexMap, IndexSet, indexset};
 
 use crate::{
     finding::location::Comment,
-    models::{uses::RepositoryUsesExt as _, version::Version},
+    models::{repo_ref::RepoRef, version::Version},
     utils::ExtractedExpr,
 };
 
@@ -236,7 +236,7 @@ impl<'a> VersionBound<'a> {
     /// are conditional, e.g. `uses: foo/bar@<commit>` with no version comment.
     /// In the future we could make it online.
     fn eval(&self, uses: &RepositoryUses, comments: &[Comment]) -> ControlEvaluation {
-        let version = if let Some(sym_ref) = uses.r#ref() {
+        let version = if let Some(sym_ref) = RepoRef::from(uses).r#ref() {
             // We have a tag (or branch) reference, which we'll try and treat as a version.
             Version::parse(sym_ref).ok()
         } else {

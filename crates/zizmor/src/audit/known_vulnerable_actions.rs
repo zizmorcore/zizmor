@@ -17,10 +17,7 @@ use crate::{
     finding::{Confidence, Finding, Fix, Severity, location::Routable as _},
     git::{self, types::Rev},
     github,
-    models::{
-        StepCommon, action::CompositeStep, repo_ref::RepoRef, uses::RepositoryUsesExt as _,
-        workflow::Step,
-    },
+    models::{StepCommon, action::CompositeStep, repo_ref::RepoRef, workflow::Step},
     state::AuditState,
 };
 use yamlpatch::{Op, Patch};
@@ -159,7 +156,7 @@ impl KnownVulnerableActions {
             None => Cow::Borrowed(uses.slug()),
         };
 
-        let hash_pinned = uses.oid().is_some();
+        let hash_pinned = RepoRef::from(uses).oid().is_some();
         let bare_version = target_version.strip_prefix('v').unwrap_or(target_version);
         // For symbolic refs, we don't know a priori whether the new tag should
         // be prefixed with `v`. We match the style of the current `uses` clause

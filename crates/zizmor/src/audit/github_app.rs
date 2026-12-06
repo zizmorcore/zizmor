@@ -8,8 +8,7 @@ use crate::{
     audit::{Audit, AuditError, AuditLoadError, audit_meta},
     finding::{Confidence, Finding, Persona, Severity},
     models::{
-        StepBodyCommon, StepCommon, action::CompositeStep, uses::RepositoryUsesExt as _,
-        workflow::Step,
+        StepBodyCommon, StepCommon, action::CompositeStep, repo_ref::RepoRef, workflow::Step,
     },
     state::AuditState,
     utils::ExtractedExpr,
@@ -82,7 +81,8 @@ impl GitHubApp {
             return Ok(vec![]);
         };
 
-        let findings = if uses.matches("actions/create-github-app-token") {
+        let repo_ref = RepoRef::from(uses);
+        let findings = if repo_ref.matches("actions/create-github-app-token") {
             self.process_create_github_app_token(step, uses, with)?
         } else {
             // TODO: Maybe check tibdex/github-app-token as well?

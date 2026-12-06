@@ -10,10 +10,7 @@ use github_actions_models::common::RepositoryUses;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::{
-    git::types::OidRef,
-    models::repo_ref::{RepoRef, Slug},
-};
+use crate::models::repo_ref::{RepoRef, Slug};
 
 /// Matches all variants of [`RepositoryUsesPattern`] except `*`.
 ///
@@ -243,34 +240,6 @@ impl<'de> Deserialize<'de> for RepositoryUsesPattern {
     {
         let s = String::deserialize(deserializer)?;
         Self::from_str(&s).map_err(serde::de::Error::custom)
-    }
-}
-
-/// Useful APIs for interacting with `uses: owner/repo` clauses.
-///
-/// Some of these APIs are projections of [`RepoRef`]'s APIs.
-pub(crate) trait RepositoryUsesExt {
-    /// See [`RepoRef::matches`].
-    fn matches(&self, pattern: &str) -> bool;
-
-    /// See [`RepoRef::oid`].
-    fn oid(&self) -> Option<OidRef<'_>>;
-
-    /// See [`RepoRef::r#ref`].
-    fn r#ref(&self) -> Option<&str>;
-}
-
-impl RepositoryUsesExt for RepositoryUses {
-    fn matches(&self, template: &str) -> bool {
-        RepoRef::from(self).matches(template)
-    }
-
-    fn oid(&self) -> Option<OidRef<'_>> {
-        RepoRef::from(self).oid()
-    }
-
-    fn r#ref(&self) -> Option<&str> {
-        RepoRef::from(self).r#ref()
     }
 }
 
