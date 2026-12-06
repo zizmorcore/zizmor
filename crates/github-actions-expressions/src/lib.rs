@@ -191,12 +191,13 @@ impl<'a> SpannedExpr<'a> {
     /// Returns all possible leaf expressions that could be the result
     /// of evaluating this expression.
     ///
-    /// Uses GitHub Actions' short-circuit semantics:
+    /// Uses GitHub Actions' short-circuit and `case` semantics:
     /// - `A && B`: only B can flow into the result (A is a condition)
     /// - `A || B`: either A or B can be the result
+    /// - `case(pred1, val1, predN, valN, default)`: any value or the default can be the result
     ///
-    /// Leaf expressions are any non-`BinOp` expressions: literals, contexts,
-    /// function calls, etc.
+    /// Leaf expressions are any non-branching expressions: literals, contexts,
+    /// function calls other than `case`, etc.
     ///
     /// For example, `${{ foo.bar == 'true' && 'hello' || '' }}` returns
     /// `['hello', '']` since those are the two possible evaluated values.
@@ -216,6 +217,15 @@ impl<'a> SpannedExpr<'a> {
                 // Comparison operators produce booleans, not their operands.
                 _ => leaves.push(self),
             },
+            Expr::Call(Call {
+                func: Function::Case,
+                args,
+            }) => {
+                // Every value argument, plus the default, is a leaf expression.
+                for arg in args.iter().skip(1).step_by(2).chain(args.last()) {
+                    leaves.extend(arg.leaf_expressions());
+                }
+            }
             _ => leaves.push(self),
         }
 
@@ -2598,40 +2608,71 @@ mod tests {
         // A single literal is its own leaf.
         let expr = Expr::parse("'hello'")?;
         let leaves = expr.leaf_expressions();
-        assert_eq!(leaves.len(), 1);
-        assert!(matches!(&leaves[0].inner, Expr::Literal(Literal::String(s)) if s == "hello"));
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "'hello'",
+        ]
+        "#);
 
         // A single context is its own leaf.
         let expr = Expr::parse("foo.bar")?;
         let leaves = expr.leaf_expressions();
-        assert_eq!(leaves.len(), 1);
-        assert!(matches!(&leaves[0].inner, Expr::Context(_)));
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "foo.bar",
+        ]
+        "#);
 
         // `A || B` returns both sides.
         let expr = Expr::parse("foo.abc || foo.def")?;
         let leaves = expr.leaf_expressions();
-        assert_eq!(leaves.len(), 2);
-        assert!(matches!(&leaves[0].inner, Expr::Context(_)));
-        assert!(matches!(&leaves[1].inner, Expr::Context(_)));
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "foo.abc",
+            "foo.def",
+        ]
+        "#);
 
         // `A && B` returns only B.
         let expr = Expr::parse("foo.bar && 'hello'")?;
         let leaves = expr.leaf_expressions();
-        assert_eq!(leaves.len(), 1);
-        assert!(matches!(&leaves[0].inner, Expr::Literal(Literal::String(s)) if s == "hello"));
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "'hello'",
+        ]
+        "#);
 
         // Conditional pattern: `cond && 'value' || 'fallback'`
         let expr = Expr::parse("foo.bar == 'true' && 'redis:7' || ''")?;
         let leaves = expr.leaf_expressions();
-        assert_eq!(leaves.len(), 2);
-        assert!(matches!(&leaves[0].inner, Expr::Literal(Literal::String(s)) if s == "redis:7"));
-        assert!(matches!(&leaves[1].inner, Expr::Literal(Literal::String(s)) if s.is_empty()));
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "'redis:7'",
+            "''",
+        ]
+        "#);
 
         // Comparison operators are leaves themselves (they produce booleans).
         let expr = Expr::parse("foo.bar == 'abc'")?;
         let leaves = expr.leaf_expressions();
-        assert_eq!(leaves.len(), 1);
-        assert!(matches!(&leaves[0].inner, Expr::BinExpr { .. }));
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "foo.bar == 'abc'",
+        ]
+        "#);
+
+        // `case(...)` expressions have all values and the default as leaves.
+        // Each value can also be an expression that turns into several leaves.
+        let expr = Expr::parse("case(foo.bar, 'lit', foo.baz, abc.def || abc.xyz, 'default')")?;
+        let leaves = expr.leaf_expressions();
+        insta::assert_debug_snapshot!(leaves.iter().map(|e| e.origin.raw).collect::<Vec<_>>(), @r#"
+        [
+            "'lit'",
+            "abc.def",
+            "abc.xyz",
+            "'default'",
+        ]
+        "#);
 
         Ok(())
     }
