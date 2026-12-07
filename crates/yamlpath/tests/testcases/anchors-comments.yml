@@ -19,7 +19,7 @@ testcase:
     &flow {key: one},
     # Before the alias.
     *flow
-    ]
+  ]
 
 queries:
   - query: [jobs, first, steps]

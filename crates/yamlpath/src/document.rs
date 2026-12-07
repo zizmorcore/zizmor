@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use astral_yaml::{Comment, Node, NodeId, NodeKind, Span, Stream};
+use astral_yaml::{Comment, Node, NodeId, NodeKind, ParseOptions, Span, Stream};
 use line_index::LineIndex;
 use thiserror::Error;
 
@@ -41,9 +41,19 @@ pub struct Document {
 impl Document {
     /// Parse UTF-8 input. Routes and typed deserialization require a single document.
     pub fn new(source: impl Into<String>) -> Result<Self, astral_yaml::Error> {
-        let parsed = Parsed::try_new(source.into(), |source| astral_yaml::parse(source))?;
+        let parsed = Parsed::try_new(source.into(), |source| {
+            astral_yaml::parse_with_options(source, Self::parse_options())
+        })?;
         let lines = LineIndex::new(parsed.borrow_owner());
         Ok(Self { parsed, lines })
+    }
+
+    /// Parser options for reading and editing YAML documents.
+    pub fn parse_options() -> ParseOptions {
+        ParseOptions {
+            allow_under_indented_flow_nodes: true,
+            ..ParseOptions::default()
+        }
     }
 
     /// The same stream used for route queries can be deserialized with `astral-yaml-serde`.
