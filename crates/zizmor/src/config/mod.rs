@@ -200,15 +200,7 @@ struct RawConfig {
 
 impl RawConfig {
     fn load(contents: &str) -> Result<Self, ConfigErrorInner> {
-        let policy = astral_yaml_serde::DeserializationPolicy {
-            parse_options: astral_yaml::ParseOptions {
-                allow_under_indented_flow_nodes: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        astral_yaml_serde::from_str_with_policy(contents, policy)
-            .map_err(|e| ConfigErrorInner::Syntax(Box::new(e)))
+        astral_yaml_serde::from_str(contents).map_err(|e| ConfigErrorInner::Syntax(Box::new(e)))
     }
 
     fn rule_config<T>(&self, ident: &'static str) -> Result<Option<T>, ConfigErrorInner>
