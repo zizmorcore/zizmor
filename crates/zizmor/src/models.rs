@@ -79,16 +79,18 @@ fn parse_validation_errors(errors: Vec<jsonschema::ErrorEntry<'_>>) -> anyhow::E
     anyhow::anyhow!(message)
 }
 
-/// A trait for models that are "validatable," i.e. satisfy two properties:
+/// A trait for models that are "validatable," i.e. satisfy three properties:
 ///
 /// 1. They can deserialize into a "target" type, such as a GitHub Actions workflow model;
-/// 2. They can be validated against a JSON schema.
+/// 2. They can deserialize into a "skeleton" type, such as a `Mapping` or `Sequence`;
+/// 3. They can be validated against a JSON schema.
 ///
 /// This trait helps zizmor distinguish between syntax errors (e.g. invalid YAML)
 /// and semantic errors (valid YAML, but not the right shape for the input) as well
 /// as provide more useful errors for the latter case.
 pub(crate) trait Validatable<'de> {
     type Target: serde::Deserialize<'de>;
+    type Skeleton: serde::Deserialize<'de> + serde::Serialize;
 
     fn validator() -> &'static jsonschema::Validator;
 
@@ -110,16 +112,17 @@ pub(crate) trait Validatable<'de> {
                 // Something a little wonky happens here: we want
                 // to distinguish between syntax and semantic errors,
                 // but a Serde error can still indicate invalid YAML.
-                // To approximate it, we re-parse the input as a YAML value,
-                // then convert it into a `serde_json::Value` and use it as an oracle --
-                // a successful re-parse indicates that the input is valid YAML and
+                // To approximate it, we re-parse the input as a
+                // `Self::Skeleton`, then convert that `Self::Skeleton`
+                // into a `serde_json::Value` and use it as an oracle -- a successful
+                // re-parse indicates that the input is valid YAML and
                 // that our error is semantic, while a failed re-parse
                 // indicates a syntax error.
                 //
-                // We need to round-trip through a YAML value to preserve
-                // YAML-specific data, like tagged values, before converting to JSON.
-                // This also checks for duplicate keys within mappings. See #1395
-                // for an example of this.
+                // We need to round-trip through a `Self::Skeleton` to ensure that
+                // all of YAML's validity rules are preserved -- directly deserializing
+                // into a `serde_json::Value` would miss some YAML-specific checks,
+                // like duplicate keys within mappings. See #1395 for an example of this.
                 //
                 // We do this in a nested fashion to avoid re-parsing the input twice if we
                 // can help it, and because the more obvious trick (`Self::Target::deserialize(&value)`)
@@ -131,7 +134,7 @@ pub(crate) trait Validatable<'de> {
                 // The above links show the problem for serde-yaml, but are true
                 // for all serde implementations more generally.
 
-                match astral_yaml_serde::from_str_with_policy::<astral_yaml_serde::Value>(
+                match astral_yaml_serde::from_str_with_policy::<Option<Self::Skeleton>>(
                     contents, policy,
                 ) {
                     // We know we have valid YAML, so one of two things happened here:
