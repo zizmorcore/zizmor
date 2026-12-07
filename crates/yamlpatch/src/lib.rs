@@ -62,7 +62,8 @@ pub enum Op<'doc> {
 
 /// Apply the edits in a single transaction and return the rendered YAML.
 pub fn apply_yaml_patches(document: &Document, patches: &[Patch<'_>]) -> Result<String, Error> {
-    let mut editor = EditableYaml::parse_with_options(document.source(), Document::parse_options())?;
+    let mut editor =
+        EditableYaml::parse_with_options(document.source(), Document::parse_options())?;
     editor.try_edit(|mut root| {
         for patch in patches {
             patch.apply(root.reborrow(), document)?;
