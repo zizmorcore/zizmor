@@ -105,10 +105,13 @@ pub(crate) trait Validatable<'de> {
 
         match astral_yaml_serde::from_str_with_policy::<Self::Target>(contents, policy) {
             Ok(value) => Ok(value),
+            Err(e) if e.kind == astral_yaml_serde::ErrorKind::Syntax => {
+                Err(CollectionError::Syntax(e.into()))
+            }
             Err(e) => {
                 // Something a little wonky happens here: we want
                 // to distinguish between syntax and semantic errors,
-                // but astral-yaml-serde doesn't give us an API to do that.
+                // but a Serde error can still indicate invalid YAML.
                 // To approximate it, we re-parse the input as a
                 // `Self::Skeleton`, then convert that `Self::Skeleton`
                 // into a `serde_json::Value` and use it as an oracle -- a successful
