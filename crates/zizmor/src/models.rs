@@ -95,8 +95,13 @@ pub(crate) trait Validatable<'de> {
     fn validator() -> &'static jsonschema::Validator;
 
     fn validate(contents: &'de str) -> Result<Self::Target, CollectionError> {
-        let mut policy = astral_yaml_serde::DeserializationPolicy::default();
-        policy.parse_options.allow_under_indented_flow_nodes = true;
+        let policy = astral_yaml_serde::DeserializationPolicy {
+            parse_options: astral_yaml::ParseOptions {
+                allow_under_indented_flow_nodes: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
 
         match astral_yaml_serde::from_str_with_policy::<Self::Target>(contents, policy) {
             Ok(value) => Ok(value),
