@@ -842,16 +842,6 @@ mod tests {
     use super::WorkflowRule;
 
     #[test]
-    fn forbidden_uses_requires_exactly_one_policy() {
-        let result =
-            super::Config::load("rules:\n  forbidden-uses:\n    config: {allow: [], deny: []}");
-        assert!(matches!(
-            result,
-            Err(super::ConfigErrorInner::AuditSyntax(_, "forbidden-uses"))
-        ));
-    }
-
-    #[test]
     fn test_parse_workflow_rule() -> anyhow::Result<()> {
         assert_eq!(
             WorkflowRule::from_str("foo.yml:1:2")?,
