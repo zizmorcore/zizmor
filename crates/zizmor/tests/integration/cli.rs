@@ -127,6 +127,22 @@ updates:
     Ok(())
 }
 
+#[test]
+fn test_stdin_pre_commit_hooks() -> anyhow::Result<()> {
+    let hooks = "\
+- id: demo
+  name: Demo
+  entry: demo
+  language: python
+";
+    insta::assert_snapshot!(
+        Zizmor::cargo_bin().stdin(hooks).no_config(true).args(["-"]).run()?,
+        @"No findings to report. Good job!"
+    );
+
+    Ok(())
+}
+
 /// Test that `-` cannot be combined with other inputs.
 #[test]
 fn test_stdin_with_other_inputs() -> anyhow::Result<()> {
