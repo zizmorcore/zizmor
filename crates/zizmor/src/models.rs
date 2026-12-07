@@ -97,18 +97,15 @@ pub(crate) trait Validatable<'de> {
     fn validate(stream: &astral_yaml::Stream<'de>) -> Result<Self::Target, CollectionError> {
         match astral_yaml_serde::from_stream::<Self::Target>(stream) {
             Ok(value) => Ok(value),
-            Err(e) if e.kind == astral_yaml_serde::ErrorKind::Syntax => {
-                Err(CollectionError::Syntax(e.into()))
-            }
             Err(e) => {
                 // Something a little wonky happens here: we want
                 // to distinguish between syntax and semantic errors,
                 // but a Serde error can still indicate invalid YAML.
-                // To approximate it, we re-parse the input as a
+                // To approximate it, we deserialize the input as a
                 // `Self::Skeleton`, then convert that `Self::Skeleton`
                 // into a `serde_json::Value` and use it as an oracle -- a successful
-                // re-parse indicates that the input is valid YAML and
-                // that our error is semantic, while a failed re-parse
+                // deserialization indicates that the input is valid YAML and
+                // that our error is semantic, while a failed deserialization
                 // indicates a syntax error.
                 //
                 // We need to round-trip through a `Self::Skeleton` to ensure that
@@ -116,7 +113,7 @@ pub(crate) trait Validatable<'de> {
                 // into a `serde_json::Value` would miss some YAML-specific checks,
                 // like duplicate keys within mappings. See #1395 for an example of this.
                 //
-                // We do this in a nested fashion to avoid re-parsing the input twice if we
+                // We do this in a nested fashion to avoid deserializing the input twice if we
                 // can help it, and because the more obvious trick (`Self::Target::deserialize(&value)`)
                 // doesn't work due to a lack of referential transparency.
                 //
