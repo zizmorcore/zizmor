@@ -3820,6 +3820,7 @@ dependencies = [
  "annotate-snippets",
  "anstream",
  "anyhow",
+ "astral-yaml",
  "astral-yaml-serde",
  "async-compression",
  "async-trait",
