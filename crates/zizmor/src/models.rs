@@ -95,7 +95,10 @@ pub(crate) trait Validatable<'de> {
     fn validator() -> &'static jsonschema::Validator;
 
     fn validate(contents: &'de str) -> Result<Self::Target, CollectionError> {
-        match astral_yaml_serde::from_str::<Self::Target>(contents) {
+        let mut policy = astral_yaml_serde::DeserializationPolicy::default();
+        policy.parse_options.allow_under_indented_flow_nodes = true;
+
+        match astral_yaml_serde::from_str_with_policy::<Self::Target>(contents, policy) {
             Ok(value) => Ok(value),
             Err(e) => {
                 // Something a little wonky happens here: we want
@@ -123,7 +126,9 @@ pub(crate) trait Validatable<'de> {
                 // The above links show the problem for serde-yaml, but are true
                 // for all serde implementations more generally.
 
-                match astral_yaml_serde::from_str::<Option<Self::Skeleton>>(contents) {
+                match astral_yaml_serde::from_str_with_policy::<Option<Self::Skeleton>>(
+                    contents, policy,
+                ) {
                     // We know we have valid YAML, so one of two things happened here:
                     // 1. The input is semantically valid, but we have a bug in
                     //    `github-actions-models`.
