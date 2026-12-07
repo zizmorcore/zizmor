@@ -242,7 +242,9 @@ name: Test Workflow
 on: push
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [
+      ubuntu-latest,
+    ]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -262,7 +264,7 @@ jobs:
                 .run()
         })?,
         @"
-    @@ -7,6 +7,8 @@
+    @@ -9,6 +9,8 @@
          steps:
            - name: Checkout
              uses: actions/checkout@v4
