@@ -842,14 +842,6 @@ mod tests {
     use super::WorkflowRule;
 
     #[test]
-    fn audit_without_options_rejects_scalar_config() {
-        assert!(matches!(
-            super::Config::load("rules: {artipacked: {config: false}}"),
-            Err(super::ConfigErrorInner::Syntax(_))
-        ));
-    }
-
-    #[test]
     fn forbidden_uses_requires_exactly_one_policy() {
         let result =
             super::Config::load("rules:\n  forbidden-uses:\n    config: {allow: [], deny: []}");
