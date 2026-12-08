@@ -34,12 +34,16 @@ impl StaleActionRefs {
         let Some(oid) = RepoRef::from(uses).oid() else {
             return Ok(false);
         };
+
         let refs = self
             .client
             .list_refs(uses.slug())
             .await
             .map_err(Self::err)?;
-        Ok(!refs.tags().any(|tag| tag.oid.as_ref() == oid))
+
+        Ok(!refs
+            .by_kind(git::RefKind::Tag)
+            .any(|tag| tag.oid.as_ref() == oid))
     }
 
     async fn process_uses<'a, 'doc, S>(

@@ -235,7 +235,7 @@ impl Client {
     ) -> Result<Option<String>, ClientError> {
         let refs = self.list_refs(repository).await?;
 
-        Ok(best_tag_for_oid(refs.tags(), subpath, oid).map(|tag| tag.name.clone()))
+        Ok(best_tag_for_oid(refs.by_kind(RefKind::Tag), subpath, oid).map(|tag| tag.name.clone()))
     }
 
     pub(crate) async fn repo_exists(&self, repository: &str) -> Result<bool, ClientError> {
@@ -374,7 +374,7 @@ pub(crate) struct RemoteRefs(Vec<RemoteRef>);
 
 impl RemoteRefs {
     pub(crate) fn parse(content: &[u8]) -> Result<Self, lineref::LineRefError> {
-        let mut refs = Self::default();
+        let mut refs = vec![];
         let mut annotated_tags = HashSet::new();
 
         for line_ref in lineref::LineRefIterator::new(content) {
@@ -394,7 +394,7 @@ impl RemoteRefs {
 
             // For annotated tags, prefer the commit OID supplied by the peeled attribute.
             let oid = line_ref.peeled_oid.unwrap_or(line_ref.oid);
-            refs.0.push(RemoteRef {
+            refs.push(RemoteRef {
                 kind,
                 name: name.to_owned(),
                 oid: oid.into_owned(),
@@ -405,7 +405,7 @@ impl RemoteRefs {
         // The suffixed entry holds the peeled OID, so use it in place of the tag object.
         // See: https://www.kernel.org/pub/software/scm/git/docs/gitrevisions.html
         if !annotated_tags.is_empty() {
-            refs.0.retain_mut(|r#ref| match r#ref.kind {
+            refs.retain_mut(|r#ref| match r#ref.kind {
                 RefKind::Branch => true,
                 RefKind::Tag => {
                     if let Some(base) = r#ref.name.strip_suffix("^{}") {
@@ -418,24 +418,16 @@ impl RemoteRefs {
             });
         }
 
-        Ok(refs)
+        Ok(Self(refs))
     }
 
-    pub(crate) fn branches(&self) -> impl Iterator<Item = &RemoteRef> {
-        self.0
-            .iter()
-            .filter(|r#ref| matches!(r#ref.kind, RefKind::Branch))
-    }
-
-    pub(crate) fn tags(&self) -> impl Iterator<Item = &RemoteRef> {
-        self.0
-            .iter()
-            .filter(|r#ref| matches!(r#ref.kind, RefKind::Tag))
+    pub(crate) fn by_kind(&self, kind: RefKind) -> impl Iterator<Item = &RemoteRef> {
+        self.0.iter().filter(move |r#ref| r#ref.kind == kind)
     }
 }
 
 /// The kind of a reference (branch or tag).
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub(crate) enum RefKind {
     /// A branch reference.
     Branch,
