@@ -389,6 +389,7 @@ impl RemoteRefs {
 
                 (name, RefKind::Tag)
             } else {
+                // Weird, unknown ref kind.
                 continue;
             };
 
