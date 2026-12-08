@@ -74,7 +74,7 @@ impl KnownVulnerableActions {
 
                 match self
                     .git_client
-                    .longest_tag_for_oid(slug.slug(), repo_ref.subpath(), commit_ref.commit())
+                    .longest_tag_for_oid(slug.slug(), repo_ref.subpath(), commit_ref.oid())
                     .await
                     .map_err(Self::err)?
                 {
@@ -202,7 +202,7 @@ impl KnownVulnerableActions {
 
                 let new_uses_value = format!(
                     "{uses_slug}@{target_commit}",
-                    target_commit = target_ref.commit()
+                    target_commit = target_ref.oid()
                 );
 
                 Ok(Fix {

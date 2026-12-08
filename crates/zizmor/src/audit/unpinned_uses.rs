@@ -63,7 +63,7 @@ impl UnpinnedUses {
                 return None;
             }
         };
-        let commit = resolved.commit();
+        let commit = resolved.oid();
 
         // Resolve the commit back to its longest tag; pinning to the full
         // version avoids any later `ref-version-mismatch` findings when the
