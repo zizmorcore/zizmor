@@ -195,7 +195,7 @@ impl RefVersionMismatch {
             Some(commit_for_ref) => Location::new(
                 uses_location.symbolic.clone().primary().annotated(format!(
                     "{kind} points to commit {short_commit}",
-                    kind = commit_for_ref.kind,
+                    kind = commit_for_ref.kind(),
                     short_commit = &commit_for_ref.oid().as_str()[..12]
                 )),
                 Feature::from_subfeature(&subfeature, parent),

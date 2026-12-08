@@ -389,6 +389,7 @@ impl RemoteRefs {
 
                 (name, RefKind::Tag)
             } else {
+                // Weird, unknown ref kind.
                 continue;
             };
 
@@ -448,14 +449,18 @@ impl std::fmt::Display for RefKind {
 #[derive(Clone)]
 pub(crate) struct RemoteRef {
     /// The reference's kind.
-    pub(crate) kind: RefKind,
+    kind: RefKind,
     /// The reference's name.
-    pub(crate) name: String,
+    name: String,
     /// The underlying object ID.
-    pub(crate) oid: types::Oid,
+    oid: types::Oid,
 }
 
 impl RemoteRef {
+    pub(crate) fn kind(&self) -> RefKind {
+        self.kind
+    }
+
     pub(crate) fn name(&self) -> &str {
         &self.name
     }

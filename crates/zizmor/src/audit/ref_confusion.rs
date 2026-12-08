@@ -63,8 +63,10 @@ impl RefConfusion {
     /// Returns `true` if the given repo has both a branch and a tag with the given `name`.
     fn has_both_branch_and_tag(refs: &RemoteRefs, name: &str) -> bool {
         refs.by_kind(git::RefKind::Branch)
-            .any(|branch| branch.name == name)
-            && refs.by_kind(git::RefKind::Tag).any(|tag| tag.name == name)
+            .any(|branch| branch.name() == name)
+            && refs
+                .by_kind(git::RefKind::Tag)
+                .any(|tag| tag.name() == name)
     }
 }
 
