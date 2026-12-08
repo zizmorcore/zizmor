@@ -41,9 +41,7 @@ impl StaleActionRefs {
             .await
             .map_err(Self::err)?;
 
-        Ok(!refs
-            .by_kind(git::RefKind::Tag)
-            .any(|tag| tag.oid.as_ref() == oid))
+        Ok(!refs.by_kind(git::RefKind::Tag).any(|tag| tag.oid() == oid))
     }
 
     async fn process_uses<'a, 'doc, S>(

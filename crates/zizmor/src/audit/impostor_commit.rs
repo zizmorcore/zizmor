@@ -89,13 +89,13 @@ impl ImpostorCommit {
         candidate_oid: OidRef<'_>,
     ) -> Result<IntermediateDetermination, AuditError> {
         for tag in refs.by_kind(git::RefKind::Tag) {
-            if tag.oid.as_ref() == candidate_oid {
+            if tag.oid() == candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
 
         for branch in refs.by_kind(git::RefKind::Branch) {
-            if branch.oid.as_ref() == candidate_oid {
+            if branch.oid() == candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
@@ -169,7 +169,7 @@ impl ImpostorCommit {
             if self
                 .named_ref_contains_commit(
                     slug,
-                    &format!("refs/heads/{}", branch.name),
+                    &format!("refs/heads/{}", branch.name()),
                     candidate_oid.as_str(),
                 )
                 .await?
@@ -182,7 +182,7 @@ impl ImpostorCommit {
             if self
                 .named_ref_contains_commit(
                     slug,
-                    &format!("refs/tags/{}", tag.name),
+                    &format!("refs/tags/{}", tag.name()),
                     candidate_oid.as_str(),
                 )
                 .await?
