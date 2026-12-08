@@ -88,13 +88,13 @@ impl ImpostorCommit {
         refs: &RemoteRefs,
         candidate_oid: OidRef<'_>,
     ) -> Result<IntermediateDetermination, AuditError> {
-        for tag in &refs.tags {
+        for tag in refs.tags() {
             if tag.oid.as_ref() == candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
         }
 
-        for branch in &refs.branches {
+        for branch in refs.branches() {
             if branch.oid.as_ref() == candidate_oid {
                 return Ok(IntermediateDetermination::NotImpostor);
             }
@@ -165,7 +165,7 @@ impl ImpostorCommit {
         refs: &RemoteRefs,
         candidate_oid: OidRef<'_>,
     ) -> Result<IntermediateDetermination, AuditError> {
-        for branch in &refs.branches {
+        for branch in refs.branches() {
             if self
                 .named_ref_contains_commit(
                     slug,
@@ -178,7 +178,7 @@ impl ImpostorCommit {
             }
         }
 
-        for tag in &refs.tags {
+        for tag in refs.tags() {
             if self
                 .named_ref_contains_commit(
                     slug,

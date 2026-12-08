@@ -39,7 +39,7 @@ impl StaleActionRefs {
             .list_refs(uses.slug())
             .await
             .map_err(Self::err)?;
-        Ok(!refs.tags.iter().any(|tag| tag.oid.as_ref() == oid))
+        Ok(!refs.tags().any(|tag| tag.oid.as_ref() == oid))
     }
 
     async fn process_uses<'a, 'doc, S>(

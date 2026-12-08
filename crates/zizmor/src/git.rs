@@ -208,24 +208,21 @@ impl Client {
         &self,
         repository: &str,
         git_ref: &str,
-    ) -> Result<Option<Ref>, ClientError> {
+    ) -> Result<Option<RemoteRef>, ClientError> {
         let refs = self.list_refs(repository).await?;
 
         tracing::debug!("Finding commit for reference {git_ref}");
 
-        for branch in &refs.branches {
-            if branch.name == git_ref {
-                return Ok(Some(Ref::Branch(branch.clone())));
-            }
-        }
-
-        for tag in &refs.tags {
-            if tag.name == git_ref {
-                return Ok(Some(Ref::Tag(tag.clone())));
-            }
-        }
-
-        Ok(None)
+        // Find a matching ref name, giving precedence to branches.
+        Ok(refs
+            .0
+            .iter()
+            .filter(|r#ref| r#ref.name == git_ref)
+            .max_by_key(|r#ref| match r#ref.kind {
+                RefKind::Branch => 1,
+                RefKind::Tag => 0,
+            })
+            .cloned())
     }
 
     /// Find the longest tag at `oid`, preferring tags for `subpath`.
@@ -238,7 +235,7 @@ impl Client {
     ) -> Result<Option<String>, ClientError> {
         let refs = self.list_refs(repository).await?;
 
-        Ok(best_tag_for_oid(&refs.tags, subpath, oid).map(|tag| tag.name.clone()))
+        Ok(best_tag_for_oid(refs.tags(), subpath, oid).map(|tag| tag.name.clone()))
     }
 
     pub(crate) async fn repo_exists(&self, repository: &str) -> Result<bool, ClientError> {
@@ -371,11 +368,9 @@ enum ObjectFormat {
     Sha256,
 }
 
+/// Zero or more remote references.
 #[derive(Default)]
-pub(crate) struct RemoteRefs {
-    pub(crate) branches: Vec<RemoteRef>,
-    pub(crate) tags: Vec<RemoteRef>,
-}
+pub(crate) struct RemoteRefs(Vec<RemoteRef>);
 
 impl RemoteRefs {
     pub(crate) fn parse(content: &[u8]) -> Result<Self, lineref::LineRefError> {
@@ -384,20 +379,23 @@ impl RemoteRefs {
 
         for line_ref in lineref::LineRefIterator::new(content) {
             let line_ref = line_ref?;
-            let (list, name) = if let Some(name) = line_ref.ref_name.strip_prefix("refs/heads/") {
-                (&mut refs.branches, name)
+
+            let (name, kind) = if let Some(name) = line_ref.ref_name.strip_prefix("refs/heads/") {
+                (name, RefKind::Branch)
             } else if let Some(name) = line_ref.ref_name.strip_prefix("refs/tags/") {
                 if let Some(base) = name.strip_suffix("^{}") {
                     annotated_tags.insert(base);
                 }
-                (&mut refs.tags, name)
+
+                (name, RefKind::Tag)
             } else {
                 continue;
             };
 
             // For annotated tags, prefer the commit OID supplied by the peeled attribute.
             let oid = line_ref.peeled_oid.unwrap_or(line_ref.oid);
-            list.push(RemoteRef {
+            refs.0.push(RemoteRef {
+                kind,
                 name: name.to_owned(),
                 oid: oid.into_owned(),
             });
@@ -407,53 +405,71 @@ impl RemoteRefs {
         // The suffixed entry holds the peeled OID, so use it in place of the tag object.
         // See: https://www.kernel.org/pub/software/scm/git/docs/gitrevisions.html
         if !annotated_tags.is_empty() {
-            refs.tags.retain_mut(|tag| {
-                if let Some(base) = tag.name.strip_suffix("^{}") {
-                    tag.name.truncate(base.len());
-                    true
-                } else {
-                    !annotated_tags.contains(tag.name.as_str())
+            refs.0.retain_mut(|r#ref| match r#ref.kind {
+                RefKind::Branch => true,
+                RefKind::Tag => {
+                    if let Some(base) = r#ref.name.strip_suffix("^{}") {
+                        r#ref.name.truncate(base.len());
+                        true
+                    } else {
+                        !annotated_tags.contains(r#ref.name.as_str())
+                    }
                 }
             });
         }
 
         Ok(refs)
     }
+
+    pub(crate) fn branches(&self) -> impl Iterator<Item = &RemoteRef> {
+        self.0
+            .iter()
+            .filter(|r#ref| matches!(r#ref.kind, RefKind::Branch))
+    }
+
+    pub(crate) fn tags(&self) -> impl Iterator<Item = &RemoteRef> {
+        self.0
+            .iter()
+            .filter(|r#ref| matches!(r#ref.kind, RefKind::Tag))
+    }
+}
+
+/// The kind of a reference (branch or tag).
+#[derive(Copy, Clone)]
+pub(crate) enum RefKind {
+    /// A branch reference.
+    Branch,
+    /// A tag reference.
+    Tag,
+}
+
+impl std::fmt::Display for RefKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RefKind::Branch => write!(f, "branch"),
+            RefKind::Tag => write!(f, "tag"),
+        }
+    }
 }
 
 /// A single branch or tag in a remote ref listing.
 #[derive(Clone)]
 pub(crate) struct RemoteRef {
+    /// The reference's kind.
+    pub(crate) kind: RefKind,
+    /// The reference's name.
     pub(crate) name: String,
     /// The underlying object ID.
     pub(crate) oid: types::Oid,
 }
 
-/// A branch ("head") or tag reference.
-// TODO: Deduplicate this against `git::RemoteRef`.
-pub(crate) enum Ref {
-    Branch(RemoteRef),
-    Tag(RemoteRef),
-}
-
-impl Ref {
-    pub(crate) fn kind(&self) -> &'static str {
-        match self {
-            Self::Branch(_) => "branch",
-            Self::Tag(_) => "tag",
-        }
-    }
-
+impl RemoteRef {
     pub(crate) fn name(&self) -> &str {
-        match self {
-            Self::Branch(reference) | Self::Tag(reference) => &reference.name,
-        }
+        &self.name
     }
 
-    pub(crate) fn commit(&self) -> OidRef<'_> {
-        match self {
-            Self::Branch(reference) | Self::Tag(reference) => reference.oid.as_ref(),
-        }
+    pub(crate) fn oid(&self) -> OidRef<'_> {
+        self.oid.as_ref()
     }
 }
 
@@ -466,7 +482,7 @@ impl Ref {
 /// Within each group, prefer longer tags such as `v1.2.3` over `v1`. Short
 /// version tags often move as new releases come out.
 fn best_tag_for_oid<'a>(
-    tags: &'a [RemoteRef],
+    tags: impl Iterator<Item = &'a RemoteRef>,
     subpath: Option<&str>,
     oid: OidRef<'_>,
 ) -> Option<&'a RemoteRef> {
@@ -477,8 +493,7 @@ fn best_tag_for_oid<'a>(
         [subpath, leaf]
     });
 
-    tags.iter()
-        .filter(|tag| tag.oid.as_ref() == oid)
+    tags.filter(|tag| tag.oid.as_ref() == oid)
         .max_by_key(|tag| {
             let is_preferred = match preferred_prefixes.as_ref() {
                 Some(prefixes) => prefixes.iter().any(|prefix| {
@@ -498,7 +513,7 @@ fn best_tag_for_oid<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{OidRef, RemoteRef, best_tag_for_oid};
+    use super::{OidRef, RefKind, RemoteRef, best_tag_for_oid};
 
     #[test]
     fn test_best_tag_for_commit() {
@@ -506,6 +521,7 @@ mod tests {
             names
                 .iter()
                 .map(|(name, oid)| RemoteRef {
+                    kind: RefKind::Tag,
                     name: (*name).into(),
                     oid: oid.into_owned(),
                 })
@@ -536,7 +552,7 @@ mod tests {
             (Some("allowlist-check"), "allowlist-check/v1.0.0"),
         ] {
             assert_eq!(
-                best_tag_for_oid(&tags(&monorepo), subpath, foo_oid)
+                best_tag_for_oid(tags(&monorepo).iter(), subpath, foo_oid)
                     .unwrap()
                     .name,
                 expected
@@ -545,7 +561,7 @@ mod tests {
 
         // Nothing names this action, so a sibling is better than no suggestion at all.
         assert_eq!(
-            best_tag_for_oid(&tags(&monorepo), Some("pelican"), foo_oid)
+            best_tag_for_oid(tags(&monorepo).iter(), Some("pelican"), foo_oid)
                 .unwrap()
                 .name,
             "allowlist-check/v1.0.0"
@@ -554,11 +570,13 @@ mod tests {
         // Ordinary repositories are unaffected: longest tag at the commit still wins.
         let plain = [("v1", foo_oid), ("v1.2.3", foo_oid), ("v2.0.0", bar_oid)];
         assert_eq!(
-            best_tag_for_oid(&tags(&plain), None, foo_oid).unwrap().name,
+            best_tag_for_oid(tags(&plain).iter(), None, foo_oid)
+                .unwrap()
+                .name,
             "v1.2.3"
         );
         assert_eq!(
-            best_tag_for_oid(&tags(&plain), Some("sub"), foo_oid)
+            best_tag_for_oid(tags(&plain).iter(), Some("sub"), foo_oid)
                 .unwrap()
                 .name,
             "v1.2.3"
@@ -567,11 +585,13 @@ mod tests {
         // A root action prefers an unprefixed tag over a subdirectory action's.
         let mixed = [("v1.0.0", foo_oid), ("some-action/v1.0.0", foo_oid)];
         assert_eq!(
-            best_tag_for_oid(&tags(&mixed), None, foo_oid).unwrap().name,
+            best_tag_for_oid(tags(&mixed).iter(), None, foo_oid)
+                .unwrap()
+                .name,
             "v1.0.0"
         );
 
         // Tags on other commits are never considered.
-        assert!(best_tag_for_oid(&tags(&plain), None, baz_oid).is_none());
+        assert!(best_tag_for_oid(tags(&plain).iter(), None, baz_oid).is_none());
     }
 }
