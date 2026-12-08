@@ -298,7 +298,7 @@ impl From<&yamlpath::Location> for ConcreteLocation {
 
 static_regex!(ANY_COMMENT, r"#.*$");
 
-static_regex!(IGNORE_EXPR, r"# zizmor: ignore\[(.+)\](?:\s+.*)?$");
+static_regex!(IGNORE_EXPR, r"# zizmor: ignore\[(.+)\](?:\s+(.*))?$");
 
 /// Represents a single source comment.
 #[derive(Debug, Serialize)]
@@ -323,6 +323,12 @@ impl<'doc> Comment<'doc> {
     }
 
     pub(crate) fn is_meaningful(&self) -> bool {
+        if let Some(caps) = IGNORE_EXPR.captures(self.as_raw()) {
+            return caps
+                .get(2)
+                .is_some_and(|trailing| !trailing.as_str().trim().is_empty());
+        }
+
         let content = self
             .as_raw()
             .strip_prefix('#')
@@ -511,6 +517,34 @@ foo: # comment
         }
 
         Ok(())
+    }
+
+    #[test]
+    fn test_comment_is_meaningful() {
+        let cases = &[
+            ("#", false),
+            ("#   ", false),
+            ("# Needed to publish packages", true),
+            ("# zizmor: ignore[excessive-permissions]", false),
+            ("# zizmor: ignore[excessive-permissions]   ", false),
+            (
+                "# zizmor: ignore[excessive-permissions] Needed to publish packages",
+                true,
+            ),
+        ];
+
+        for (comment, meaningful) in cases {
+            let noop_location = ConcreteLocation::new(
+                Point { row: 0, column: 0 },
+                Point { row: 0, column: 0 },
+                0..0,
+            );
+            assert_eq!(
+                Comment::new(comment, noop_location).is_meaningful(),
+                *meaningful,
+                "unexpected is_meaningful result for {comment:?}"
+            );
+        }
     }
 
     #[test]

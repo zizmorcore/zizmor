@@ -110,6 +110,8 @@ impl UndocumentedPermissions {
 
         // Only create a finding if there are actually undocumented permissions
         if has_undocumented {
+            finding_builder =
+                finding_builder.add_location(location.with_keys(["permissions".into()]).hidden());
             Ok(Some(finding_builder.build(workflow)?))
         } else {
             Ok(None)
@@ -126,11 +128,12 @@ impl UndocumentedPermissions {
         // Use the concretize API to get a Location with concrete Feature
         let concrete_location = location.clone().concretize(document).map_err(Self::err)?;
 
-        // Check if there are any meaningful comments
+        // Check if there are any meaningful comments that are not ignore directives
+        // for this rule itself.
         Ok(concrete_location
             .concrete
             .comments
             .iter()
-            .any(|comment| comment.is_meaningful()))
+            .any(|comment| !comment.ignores(Self::ident()) && comment.is_meaningful()))
     }
 }

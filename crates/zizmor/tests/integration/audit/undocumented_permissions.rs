@@ -11,8 +11,10 @@ fn test_undocumented_permissions_pedantic() -> Result<()> {
             .run()?,
         @"
     help[undocumented-permissions]: permissions without explanatory comments
-     --> @@INPUT@@:8:3
+     --> @@INPUT@@:7:3
       |
+    7 |   contents: write # zizmor: ignore[excessive-permissions]
+      |   ^^^^^^^^^^^^^^^ needs an explanatory comment
     8 |   packages: read
       |   ^^^^^^^^^^^^^^ needs an explanatory comment
       |
