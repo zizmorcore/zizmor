@@ -47,6 +47,27 @@ static KNOWN_UNPINNED_TOOLS_ACTIONS: LazyLock<Vec<ActionCoordinate>> = LazyLock:
                     true,
                 ),
             },
+            ActionCoordinate::Configurable {
+                uses_pattern: "hashicorp/setup-terraform".parse().unwrap(),
+                control: ControlExpr::field(
+                    Toggle::OptIn,
+                    "terraform_version",
+                    ControlFieldType::Exact(&["latest"]),
+                    true,
+                ),
+            },
+            ActionCoordinate::Configurable {
+                uses_pattern: "tailscale/github-action".parse().unwrap(),
+                control: ControlExpr::field(
+                    Toggle::OptIn,
+                    "version",
+                    ControlFieldType::Exact(&["latest"]),
+                    // Not enabled by default, users need to explicitly enable
+                    // `version: latest`.
+                    // See: <https://github.com/tailscale/github-action#defining-tailscale-version>
+                    false,
+                ),
+            },
         ])
         .collect()
 });

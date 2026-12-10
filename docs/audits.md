@@ -2230,6 +2230,10 @@ to a set of known actions with such behavior:
 
 - @aquasecurity/setup-trivy
 - @1password/load-secrets-action
+- @extractions/setup-just
+- @extractions/setup-crate
+- @hashicorp/setup-terraform
+- @tailscale/github-action
 
 For these actions, zizmor reports a finding when:
 

@@ -12,47 +12,77 @@ fn test_regular_persona() -> anyhow::Result<()> {
        = note: audit confidence → High
 
     warning[unpinned-tools]: action installs an unpinned external tool
-      --> @@INPUT@@:19:11
+      --> @@INPUT@@:20:11
        |
-    17 |       - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+    18 |       - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
        |               ----------------------------------------------------------------- this action
-    18 |         with:
-    19 |           version: latest
+    19 |         with:
+    20 |           version: latest
        |           ^^^^^^^^^^^^^^^ selects an unpinned tool version
        |
        = note: audit confidence → High
 
     warning[unpinned-tools]: action installs an unpinned external tool
-      --> @@INPUT@@:20:15
+      --> @@INPUT@@:22:15
        |
-    20 |       - uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259 # v4.0.0
+    22 |       - uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259 # v4.0.0
        |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ omitting `version` implicitly selects an unpinned tool version
-       |
-       = note: audit confidence → High
-
-    warning[unpinned-tools]: action installs an unpinned external tool
-      --> @@INPUT@@:23:11
-       |
-    21 |       - uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259 # v4.0.0
-       |               ---------------------------------------------------------------------- this action
-    22 |         with:
-    23 |           version: latest
-       |           ^^^^^^^^^^^^^^^ selects an unpinned tool version
        |
        = note: audit confidence → High
 
     warning[unpinned-tools]: action installs an unpinned external tool
       --> @@INPUT@@:26:11
        |
-    24 |       - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
-       |               ----------------------------------------------------------------- this action
+    24 |       - uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259 # v4.0.0
+       |               ---------------------------------------------------------------------- this action
     25 |         with:
-    26 |           version: ${{ inputs.trivy-version }}
+    26 |           version: latest
+       |           ^^^^^^^^^^^^^^^ selects an unpinned tool version
+       |
+       = note: audit confidence → High
+
+    warning[unpinned-tools]: action installs an unpinned external tool
+      --> @@INPUT@@:30:11
+       |
+    28 |       - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+       |               ----------------------------------------------------------------- this action
+    29 |         with:
+    30 |           version: ${{ inputs.trivy-version }}
        |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ tool version may be unpinned
        |
        = note: audit confidence → Low
 
-    5 findings: 0 informational, 0 low, 5 medium, 0 high
+    warning[unpinned-tools]: action installs an unpinned external tool
+      --> @@INPUT@@:32:15
+       |
+    32 |       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+       |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ omitting `terraform_version` implicitly selects an unpinned tool version
+       |
+       = note: audit confidence → High
+
+    warning[unpinned-tools]: action installs an unpinned external tool
+      --> @@INPUT@@:36:11
+       |
+    34 |       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+       |               ------------------------------------------------------------------ this action
+    35 |         with:
+    36 |           terraform_version: latest
+       |           ^^^^^^^^^^^^^^^^^^^^^^^^^ selects an unpinned tool version
+       |
+       = note: audit confidence → High
+
+    warning[unpinned-tools]: action installs an unpinned external tool
+      --> @@INPUT@@:40:11
+       |
+    38 |       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+       |               ---------------------------------------------------------------- this action
+    39 |         with:
+    40 |           version: latest
+       |           ^^^^^^^^^^^^^^^ selects an unpinned tool version
+       |
+       = note: audit confidence → High
+
+    8 findings: 0 informational, 0 low, 8 medium, 0 high
     ");
 
     Ok(())
