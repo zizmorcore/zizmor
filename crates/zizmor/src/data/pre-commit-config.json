@@ -990,11 +990,30 @@
           "description": "Whether to pass filenames to the current hook or not\nhttps://pre-commit.com/#pre-commit-configyaml---hooks",
           "type": "boolean",
           "default": true
+        },
+        "description": {
+          "description": "A description of the current hook\nhttps://pre-commit.com/#pre-commit-configyaml---hooks",
+          "type": "string"
+        },
+        "fail_fast": {
+          "description": "If true, pre-commit will stop running hooks if this hook fails\nhttps://pre-commit.com/#pre-commit-configyaml---hooks",
+          "type": "boolean"
+        },
+        "minimum_pre_commit_version": {
+          "description": "Minimum version of pre-commit required to run this hook\nhttps://pre-commit.com/#pre-commit-configyaml---hooks",
+          "type": "string"
+        },
+        "require_serial": {
+          "description": "If true, this hook will execute using a single process instead of in parallel\nhttps://pre-commit.com/#pre-commit-configyaml---hooks",
+          "type": "boolean"
         }
       }
     }
   },
   "properties": {
+    "$schema": {
+      "type": "string"
+    },
     "ci": {
       "description": "pre-commit.ci specific settings\nhttps://pre-commit.ci/#configuration",
       "type": "object",

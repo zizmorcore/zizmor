@@ -172,32 +172,22 @@
             },
             "oneOf": [
               {
-                "anyOf": [
-                  {
-                    "not": {
-                      "properties": {
-                        "run": true
-                      },
-                      "required": ["run"]
-                    }
-                  },
-                  {
-                    "not": {
-                      "properties": {
-                        "shell": true
-                      },
-                      "required": ["shell"]
-                    }
-                  }
-                ]
+                "properties": {
+                  "run": true,
+                  "shell": true,
+                  "uses": false,
+                  "with": false
+                },
+                "required": ["run", "shell"]
               },
               {
-                "not": {
-                  "properties": {
-                    "uses": true
-                  },
-                  "required": ["uses"]
-                }
+                "properties": {
+                  "run": false,
+                  "shell": false,
+                  "uses": true,
+                  "working-directory": false
+                },
+                "required": ["uses"]
               }
             ],
             "additionalProperties": false
