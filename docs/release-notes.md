@@ -39,6 +39,11 @@ of `zizmor`.
   finding when one or more Docker images are selected through
   a `case(...)` expression (#2618)
 
+- Fixed a bug where [superfluous-actions] would flag known-superfluous
+  actions in jobs with a job-level `container:`, even though the
+  container image doesn't necessarily include the runner's pre-installed
+  tools (#2622)
+
 ## 1.33.1
 
 ### Bug Fixes 🐛

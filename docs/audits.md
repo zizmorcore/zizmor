@@ -1885,6 +1885,10 @@ Usage of these actions is not *itself* a security concern. However, many superfl
 actions have significant runtime dependencies that unnecessarily increase the attack surface
 and/or supply chain risk of a workflow.
 
+This audit does not apply to jobs that define a job-level `container:`: a container
+image does not necessarily include the runner's pre-installed tools (e.g. `rustup`),
+so uses of these actions in container jobs are not flagged.
+
 ### Remediation
 
 Remove the superfluous action and replace it with the equivalent pre-installed runner tool.

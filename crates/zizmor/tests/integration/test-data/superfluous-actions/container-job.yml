@@ -1,0 +1,28 @@
+on: pull_request
+
+name: superfluous-actions-container-job
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Regression test for #2622: a job-level container doesn't necessarily
+  # include the runner's pre-installed tools (e.g. `rustup`), so uses of
+  # "superfluous" actions in container jobs must not be flagged.
+  container-job:
+    name: container-job
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: setup rust
+        uses: dtolnay/rust-toolchain@086dfa4efe372cfb6b375460a56e26a62a873d2e # 1.93.1
+
+  # The same action on a normal (host) job is still flagged.
+  host-job:
+    name: host-job
+    runs-on: ubuntu-latest
+    steps:
+      - name: setup rust
+        uses: dtolnay/rust-toolchain@086dfa4efe372cfb6b375460a56e26a62a873d2e # 1.93.1

@@ -6,7 +6,12 @@ use subfeature::Subfeature;
 use crate::{
     audit::{Audit, AuditError, AuditLoadError, audit_meta},
     finding::{Confidence, Finding, Persona, Severity},
-    models::{StepCommon, action::CompositeStep, uses::RepositoryUsesPattern, workflow::Step},
+    models::{
+        StepCommon,
+        action::CompositeStep,
+        uses::RepositoryUsesPattern,
+        workflow::{NormalJob, Step},
+    },
     state::AuditState,
 };
 
@@ -33,6 +38,27 @@ impl Audit for SuperfluousActions {
         _group: &crate::registry::input::InputGroup,
     ) -> Result<Vec<Finding<'doc>>, AuditError> {
         self.process_step(step).await
+    }
+
+    async fn audit_normal_job<'doc>(
+        &self,
+        job: &NormalJob<'doc>,
+        group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        // Jobs running in a container don't necessarily have the
+        // runner's pre-installed tools available, so the "superfluous"
+        // premise doesn't hold there. Skip them entirely.
+        // See: <https://github.com/zizmorcore/zizmor/issues/2622>
+        if job.container.is_some() {
+            return Ok(vec![]);
+        }
+
+        let mut results = vec![];
+        for step in job.steps() {
+            results.extend(self.audit_step(&step, group).await?);
+        }
+
+        Ok(results)
     }
 
     async fn audit_composite_step<'doc>(
