@@ -8,7 +8,7 @@ use super::{Audit, AuditLoadError, AuditState, audit_meta};
 use crate::audit::AuditError;
 use crate::config::{Config, UsesPolicy};
 use crate::finding::location::Locatable;
-use crate::finding::{Confidence, Finding, Fix, Severity};
+use crate::finding::{Confidence, Finding, Fix, FixEdit, Severity};
 use crate::git;
 use crate::models::pre_commit;
 use crate::models::repo_ref::RepoRef;
@@ -104,10 +104,10 @@ impl UnpinnedUses {
             title,
             key: location.key,
             disposition: Default::default(),
-            patches: vec![
+            edit: FixEdit::Yaml(vec![
                 Patch {
                     route: location.route.clone(),
-                    operation: Op::Replace(replacement.into()),
+                    operation: Op::Replace(astral_yaml_serde::Value::String(replacement)),
                 },
                 Patch {
                     route: location.route,
@@ -115,7 +115,7 @@ impl UnpinnedUses {
                         new: comment.into(),
                     },
                 },
-            ],
+            ]),
         })
     }
 

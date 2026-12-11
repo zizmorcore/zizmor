@@ -75,7 +75,6 @@ tree-sitter-bash.workspace = true
 tree-sitter-powershell.workspace = true
 typomania.workspace = true
 url.workspace = true
-yaml_serde.workspace = true
 yamlpatch.workspace = true
 yamlpath.workspace = true
 zizmor-sarif.workspace = true
