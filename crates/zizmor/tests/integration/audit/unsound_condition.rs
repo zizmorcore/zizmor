@@ -302,3 +302,36 @@ jobs:
 
     Ok(())
 }
+
+#[test]
+fn test_fix_issue_2642() -> anyhow::Result<()> {
+    let workspace = WorkspaceBuilder::default().is_git_repo(true).build()?;
+    workspace.copy(
+        &*input_under_test("unsound-condition/issue-2642-repro.yml"),
+        ".github/workflows/test.yml",
+    );
+
+    insta::assert_snapshot!(
+        &workspace.diff(".github/workflows/test.yml", |workspace| {
+            Zizmor::cargo_bin()
+                .output(zizmor_dev::OutputMode::Both)
+                // Exclude the obfuscation fix for the constant expression.
+                .args(["--fix=all", "--min-severity=high"])
+                .input(workspace.path())
+                .run()
+        })?,
+        @"
+    @@ -2,7 +2,7 @@
+     jobs:
+       build:
+         runs-on: ubuntu-latest
+    -    if: !!str |
+    +    if: !!str |-
+           ${{
+             true
+           }}
+    "
+    );
+
+    Ok(())
+}
