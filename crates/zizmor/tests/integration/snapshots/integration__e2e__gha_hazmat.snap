@@ -406,24 +406,24 @@ warning[excessive-permissions]: overly broad permissions
    = note: audit confidence → Medium
 
 error[hardcoded-container-credentials]: hardcoded credential in GitHub Actions container configurations
-  --> .github/workflows/hardcoded-credentials.yml:27:7
+  --> .github/workflows/hardcoded-credentials.yml:30:9
    |
-27 | /       credentials:
-28 | |         username: user
-29 | |         # NOT OK: hardcoded credential
-30 | |         password: hackme
-   | |________________________^ container registry password is hard-coded
+25 |     container:
+   |     --------- this container definition
+...
+30 |         password: hackme
+   |         ^^^^^^^^^^^^^^^^ uses a hard-coded credential here
    |
    = note: audit confidence → High
 
 error[hardcoded-container-credentials]: hardcoded credential in GitHub Actions container configurations
-  --> .github/workflows/hardcoded-credentials.yml:34:9
+  --> .github/workflows/hardcoded-credentials.yml:37:11
    |
-34 | /         credentials:
-35 | |           username: user
-36 | |           # NOT OK: hardcoded credential
-37 | |           password: hackme
-   | |__________________________^ service service-1: container registry password is hard-coded
+32 |       service-1:
+   |       --------- this service definition
+...
+37 |           password: hackme
+   |           ^^^^^^^^^^^^^^^^ uses a hard-coded credential here
    |
    = note: audit confidence → High
 
