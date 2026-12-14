@@ -32,7 +32,8 @@ impl Audit for SuperfluousActions {
         step: &Step<'doc>,
         _group: &crate::registry::input::InputGroup,
     ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step).await
+        let parent_is_container = step.parent.container.is_some();
+        self.process_step(step, parent_is_container).await
     }
 
     async fn audit_composite_step<'doc>(
@@ -40,7 +41,7 @@ impl Audit for SuperfluousActions {
         step: &CompositeStep<'doc>,
         _group: &crate::registry::input::InputGroup,
     ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step).await
+        self.process_step(step, false).await
     }
 }
 
@@ -160,6 +161,7 @@ impl SuperfluousActions {
     async fn process_step<'doc>(
         &self,
         step: &impl StepCommon<'doc>,
+        parent_is_container: bool,
     ) -> Result<Vec<Finding<'doc>>, AuditError> {
         let Some(Uses::Repository(uses)) = step.uses() else {
             return Ok(vec![]);
@@ -168,11 +170,23 @@ impl SuperfluousActions {
         let mut findings = vec![];
         for (pattern, recommendation, persona, confidence) in SUPERFLUOUS_ACTIONS.iter() {
             if pattern.matches(&uses.into()) {
+                let persona = if parent_is_container {
+                    // If the step is running inside a container,
+                    // then we can't really be confident in saying that a user
+                    // can replace any given action with a built-in tool
+                    // (since the container might not have that tool).
+                    //
+                    // Lower to the auditor persona in that case.
+                    Persona::Auditor
+                } else {
+                    *persona
+                };
+
                 findings.push(
                     Self::finding()
                         .confidence(*confidence)
                         .severity(Severity::Informational)
-                        .persona(*persona)
+                        .persona(persona)
                         .add_location(step.location_with_grip())
                         .add_location(
                             step.location()
