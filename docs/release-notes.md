@@ -32,6 +32,9 @@ of `zizmor`.
 - The [unpinned-tools] audit now supports more actions, including
   @hashicorp/setup-terraform (#2631)
 
+- The [hardcoded-container-credentials] audit now provides more precise
+  finding spans (#2634)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally
