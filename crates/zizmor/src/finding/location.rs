@@ -298,7 +298,7 @@ impl From<&yamlpath::Location> for ConcreteLocation {
 
 static_regex!(ANY_COMMENT, r"#.*$");
 
-static_regex!(IGNORE_EXPR, r"# zizmor: ignore\[(.+)\](?:\s+.*)?$");
+static_regex!(IGNORE_EXPR, r"# zizmor: ignore\[(.+)\](?:\s+(.*))?$");
 
 /// Represents a single source comment.
 #[derive(Debug, Serialize)]
@@ -323,11 +323,13 @@ impl<'doc> Comment<'doc> {
     }
 
     pub(crate) fn is_meaningful(&self) -> bool {
-        let content = self
-            .as_raw()
-            .strip_prefix('#')
-            .unwrap_or(self.as_raw())
-            .trim();
+        let raw = self.as_raw();
+        if let Some(caps) = IGNORE_EXPR.captures(raw) {
+            return caps
+                .get(2)
+                .is_some_and(|trailing| !trailing.as_str().trim().is_empty());
+        }
+        let content = raw.strip_prefix('#').unwrap_or(raw).trim();
         !content.is_empty()
     }
 
@@ -563,6 +565,35 @@ foo: # comment
                 *ignores,
                 "{comment} does not ignore {rule}"
             )
+        }
+    }
+
+    #[test]
+    fn test_comment_is_meaningful() {
+        let cases = &[
+            ("# needed for releases", true),
+            ("#", false),
+            ("#   ", false),
+            ("# zizmor: ignore[undocumented-permissions]", false),
+            ("# zizmor: ignore[undocumented-permissions]   ", false),
+            ("# zizmor: ignore[excessive-permissions]", false),
+            (
+                "# zizmor: ignore[excessive-permissions] Needed to publish packages",
+                true,
+            ),
+        ];
+
+        for (comment, expected) in cases {
+            let noop_location = ConcreteLocation::new(
+                Point { row: 0, column: 0 },
+                Point { row: 0, column: 0 },
+                0..0,
+            );
+            assert_eq!(
+                Comment::new(comment, noop_location).is_meaningful(),
+                *expected,
+                "{comment} meaningfulness mismatch"
+            );
         }
     }
 }

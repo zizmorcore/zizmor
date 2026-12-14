@@ -126,11 +126,13 @@ impl UndocumentedPermissions {
         // Use the concretize API to get a Location with concrete Feature
         let concrete_location = location.clone().concretize(document).map_err(Self::err)?;
 
-        // Check if there are any meaningful comments
+        // Check if there are any meaningful explanatory comments.
+        // Comments that ignore this audit itself are never treated as documentation,
+        // so `--no-ignores` surfaces the finding as expected.
         Ok(concrete_location
             .concrete
             .comments
             .iter()
-            .any(|comment| comment.is_meaningful()))
+            .any(|comment| !comment.ignores(Self::ident()) && comment.is_meaningful()))
     }
 }
