@@ -55,11 +55,22 @@ impl Audit for HardcodedContainerCredentials {
                         Self::finding()
                             .severity(Severity::High)
                             .confidence(Confidence::High)
+                            .add_location(job.location().with_keys(["container".into()]).hidden())
+                            .add_location(
+                                job.location()
+                                    .with_keys(["container".into()])
+                                    .annotated("this container definition")
+                                    .key_only(),
+                            )
                             .add_location(
                                 job.location()
                                     .primary()
-                                    .with_keys(["container".into(), "credentials".into()])
-                                    .annotated("container registry password is hard-coded"),
+                                    .with_keys([
+                                        "container".into(),
+                                        "credentials".into(),
+                                        "password".into(),
+                                    ])
+                                    .annotated("uses a hard-coded credential here"),
                             )
                             .build(workflow)?,
                     )
@@ -88,6 +99,13 @@ impl Audit for HardcodedContainerCredentials {
                         Self::finding()
                             .severity(Severity::High)
                             .confidence(Confidence::High)
+                            .add_location(job.location().with_keys(["services".into()]).hidden())
+                            .add_location(
+                                job.location()
+                                    .with_keys(["services".into(), service.as_str().into()])
+                                    .annotated("this service definition")
+                                    .key_only(),
+                            )
                             .add_location(
                                 job.location()
                                     .primary()
@@ -95,11 +113,9 @@ impl Audit for HardcodedContainerCredentials {
                                         "services".into(),
                                         service.as_str().into(),
                                         "credentials".into(),
+                                        "password".into(),
                                     ])
-                                    .annotated(format!(
-                                        "service {service}: container registry password is \
-                                         hard-coded"
-                                    )),
+                                    .annotated("uses a hard-coded credential here"),
                             )
                             .build(workflow)
                             .map_err(Self::err)?,
