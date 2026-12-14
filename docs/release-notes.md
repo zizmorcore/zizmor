@@ -35,6 +35,8 @@ of `zizmor`.
 - The [hardcoded-container-credentials] audit now provides more precise
   finding spans (#2634)
 
+- The [archived-uses] audit now flags @getsentry/action-github-app-token (#2635)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally

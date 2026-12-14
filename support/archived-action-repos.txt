@@ -80,6 +80,8 @@ facebook/pysa-action
 
 fregante/release-with-changelog
 
+getsentry/action-github-app-token
+
 google/mirror-branch-action
 google/skywater-pdk-actions
 
