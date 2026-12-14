@@ -29,6 +29,9 @@ of `zizmor`.
 - zizmor now has full support for inputs that use SHA-256 style Git repositories
   instead of SHA-1 (#2609)
 
+- The [unpinned-tools] audit now supports more actions, including
+  @hashicorp/setup-terraform (#2631)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally
