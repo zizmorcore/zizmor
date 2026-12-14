@@ -47,6 +47,9 @@ of `zizmor`.
   finding when one or more Docker images are selected through
   a `case(...)` expression (#2618)
 
+- Fixed a bug where the [superfluous-actions] audit would produce
+  findings at an inappropriate persona (#2636)
+
 ## 1.33.1
 
 ### Bug Fixes 🐛
