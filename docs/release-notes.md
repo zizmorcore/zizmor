@@ -50,6 +50,9 @@ of `zizmor`.
 - Fixed a bug where the [superfluous-actions] audit would produce
   findings at an inappropriate persona (#2636)
 
+- Fixed a bug where zizmor would crash on some inputs containing
+  YAML tags (like `!!str`) (#2642)
+
 ## 1.33.1
 
 ### Bug Fixes 🐛
