@@ -180,12 +180,7 @@ impl AdhocPackages {
                     .severity(Severity::Low)
                     .confidence(Confidence::High)
                     .add_location(step.location().hidden())
-                    .add_location(
-                        step.location()
-                            .with_keys(["run".into()])
-                            .key_only()
-                            .annotated("this step"),
-                    )
+                    .add_location(step.location_with_grip())
                     .add_location(
                         step.location()
                             .primary()
