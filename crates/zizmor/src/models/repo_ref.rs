@@ -192,6 +192,15 @@ impl<'doc> RepoRef<'doc> {
         }
     }
 
+    /// The version comment to write alongside a hash pin.
+    pub(crate) fn version_comment(&self, tag: &str) -> String {
+        match self {
+            Self::Uses(_) => format!("# {tag}"),
+            // Match pre-commit autoupdate --freeze.
+            Self::Url { .. } | Self::Scp { .. } => format!("# frozen: {tag}"),
+        }
+    }
+
     fn git_ref(&self) -> &'doc str {
         match self {
             RepoRef::Uses(uses) => uses.git_ref(),

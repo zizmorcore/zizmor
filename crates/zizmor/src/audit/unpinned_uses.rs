@@ -72,7 +72,7 @@ impl UnpinnedUses {
             Ok(None) | Err(_) => Cow::Borrowed(git_ref),
         };
 
-        let (field, title, replacement, comment) = match repo {
+        let (field, title, replacement) = match repo {
             RepoRef::Uses(uses) => {
                 let action = match uses.subpath() {
                     Some(subpath) => Cow::Owned(format!("{slug}/{subpath}")),
@@ -82,14 +82,12 @@ impl UnpinnedUses {
                     "uses",
                     format!("pin {action}@{git_ref} to {commit}"),
                     format!("{action}@{commit}"),
-                    format!("# {longest_tag}"),
                 )
             }
             RepoRef::Url { .. } | RepoRef::Scp { .. } => (
                 "rev",
                 format!("pin {slug} to {commit}"),
                 commit.as_str().to_owned(),
-                format!("# frozen: {longest_tag}"),
             ),
         };
         let location = parent.location().with_keys([field.into()]);
@@ -106,7 +104,7 @@ impl UnpinnedUses {
                 Patch {
                     route: location.route,
                     operation: Op::EmplaceComment {
-                        new: comment.into(),
+                        new: repo.version_comment(&longest_tag).into(),
                     },
                 },
             ],
