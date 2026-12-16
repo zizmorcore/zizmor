@@ -42,3 +42,4 @@ mod unsound_condition;
 mod unsound_contains;
 mod unsound_ternary;
 mod use_trusted_publishing;
+mod weak_keygen;

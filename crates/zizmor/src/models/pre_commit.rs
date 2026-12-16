@@ -177,7 +177,7 @@ impl<'doc> Locatable<'doc> for Repo<'doc> {
     }
 
     fn location_with_grip(&self) -> SymbolicLocation<'doc> {
-        self.location().with_keys(["repo".into()])
+        self.location().with_keys(["repo".into()]).key_only()
     }
 }
 

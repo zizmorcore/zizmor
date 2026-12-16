@@ -119,7 +119,7 @@ fn test_missing_version_comment_pedantic() -> Result<()> {
       | ^^^^^^^^^^ workflow is missing concurrency setting
     ...
     9 |     name: ref-version-mismatch
-      |     -------------------------- job affected by missing workflow concurrency
+      |     ---- job affected by missing workflow concurrency
       |
       = note: audit confidence → High
 

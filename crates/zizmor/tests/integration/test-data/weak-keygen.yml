@@ -25,6 +25,14 @@ jobs:
       - name: vulnerable-3
         run: ssh-keygen -t rsa -b 2048 -f /tmp/testkey -N ""
 
-      # NOT OK: any DSA key
+      # NOT OK: 2560-bit RSA key
       - name: vulnerable-4
+        run: ssh-keygen -t rsa -b 2560 -f /tmp/testkey -N ""
+
+      # NOT OK: any DSA key
+      - name: vulnerable-5
         run: ssh-keygen -t dsa -f /tmp/testkey -N ""
+
+      # NOT OK: P-256 ECDSA key
+      - name: vulnerable-6
+        run: ssh-keygen -t ecdsa -b 256 -f /tmp/testkey -N ""

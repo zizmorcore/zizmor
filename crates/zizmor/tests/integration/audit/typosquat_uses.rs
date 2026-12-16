@@ -11,7 +11,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:17:15
        |
     16 |       - name: omission
-       |         -------------- this step
+       |         ---- this step
     17 |         uses: action/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
        |               ^^^^^^^^^^^^^^^ action/checkout omits characters in actions/checkout
        |
@@ -22,7 +22,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:20:15
        |
     19 |       - name: transposition
-       |         ------------------- this step
+       |         ---- this step
     20 |         uses: cations/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
        |               ^^^^^^^^^^^^^^^^ cations/checkout swaps characters in actions/checkout
        |
@@ -33,7 +33,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:23:15
        |
     22 |       - name: homoglyph
-       |         --------------- this step
+       |         ---- this step
     23 |         uses: acti0ns/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
        |               ^^^^^^^^^^^^^^^^ acti0ns/checkout uses a common typo for actions/checkout
        |
@@ -44,7 +44,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:26:15
        |
     25 |       - name: repetition
-       |         ---------------- this step
+       |         ---- this step
     26 |         uses: actiions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
        |               ^^^^^^^^^^^^^^^^^ actiions/checkout repeats characters in actions/checkout
        |
@@ -55,7 +55,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:29:15
        |
     28 |       - name: owner transposition
-       |         ------------------------- this step
+       |         ---- this step
     29 |         uses: dokcer/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
        |               ^^^^^^^^^^^^^^^^^^^ dokcer/login-action swaps characters in docker/login-action
        |
@@ -80,9 +80,8 @@ fn test_pre_commit_config() -> anyhow::Result<()> {
      --> @@INPUT@@:3:11
       |
     3 |   - repo: https://github.com/pre-comit/pre-commit-hooks
-      |     ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      |     |     |
-      |     |     pre-comit/pre-commit-hooks omits characters in pre-commit/pre-commit-hooks
+      |     ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ pre-comit/pre-commit-hooks omits characters in pre-commit/pre-commit-hooks
+      |     |
       |     this repo
       |
       = note: audit confidence → Low
@@ -92,9 +91,8 @@ fn test_pre_commit_config() -> anyhow::Result<()> {
      --> @@INPUT@@:9:11
       |
     9 |   - repo: https://github.com/astarl-sh/ruff-pre-commit
-      |     ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      |     |     |
-      |     |     astarl-sh/ruff-pre-commit swaps characters in astral-sh/ruff-pre-commit
+      |     ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ astarl-sh/ruff-pre-commit swaps characters in astral-sh/ruff-pre-commit
+      |     |
       |     this repo
       |
       = note: audit confidence → Low
@@ -104,9 +102,8 @@ fn test_pre_commit_config() -> anyhow::Result<()> {
       --> @@INPUT@@:15:11
        |
     15 |   - repo: https://github.com/a5ottile/pyupgrade
-       |     ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       |     |     |
-       |     |     a5ottile/pyupgrade uses a common typo for asottile/pyupgrade
+       |     ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a5ottile/pyupgrade uses a common typo for asottile/pyupgrade
+       |     |
        |     this repo
        |
        = note: audit confidence → Low
@@ -116,9 +113,8 @@ fn test_pre_commit_config() -> anyhow::Result<()> {
       --> @@INPUT@@:21:11
        |
     21 |   - repo: ssh://git@github.com/PSFF/BLACK.git
-       |     ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-       |     |     |
-       |     |     psff/black repeats characters in psf/black
+       |     ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ psff/black repeats characters in psf/black
+       |     |
        |     this repo
        |
        = note: audit confidence → Low

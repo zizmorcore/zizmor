@@ -161,7 +161,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
   --> .github/workflows/benchmark.yml:39:15
    |
 37 |       - name: Clone test vectors
-   |         ------------------------ this step
+   |         ---- this step
 38 |         timeout-minutes: 2
 39 |         uses: ./cryptography-base/.github/actions/fetch-vectors
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
@@ -199,7 +199,7 @@ warning[archived-uses]: action or reusable workflow from archived repository
 46 |       - uses: tibdex/github-app-token@3beb63f4bd073e61482598c45c71c1019b59b73a # v2.1.0
    |               ^^^^^^^^^^^^^^^^^^^^^^^ repository is archived
 47 |         id: generate-token
-   |         ------------------ this step
+   |         -- this step
    |
    = note: audit confidence → High
 
@@ -207,7 +207,7 @@ info[superfluous-actions]: action functionality is already included by the runne
   --> .github/workflows/boring-open-awslc-bump.yml:53:15
    |
 52 |       - name: Create Pull Request
-   |         ------------------------- this step
+   |         ---- this step
 53 |         uses: peter-evans/create-pull-request@c0f553fe549906ede9cf27b5156039d195d2ece0 # v8.1.0
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `gh pr create` in a script step
    |
@@ -408,7 +408,7 @@ info[superfluous-actions]: action functionality is already included by the runne
   --> .github/workflows/ci.yml:74:15
    |
 73 |       - name: Setup rust
-   |         ---------------- this step
+   |         ---- this step
 74 |         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `rustup` and/or `cargo` in a script step
    |
@@ -418,7 +418,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
   --> .github/workflows/ci.yml:84:15
    |
 82 |       - name: Clone test vectors
-   |         ------------------------ this step
+   |         ---- this step
 83 |         timeout-minutes: 2
 84 |         uses: ./.github/actions/fetch-vectors
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
@@ -430,7 +430,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:124:15
     |
 123 |       - name: Cache rust and pip
-    |         ------------------------ this step
+    |         ---- this step
 124 |         uses: ./.github/actions/cache
     |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -441,9 +441,8 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:148:15
     |
 148 |       - uses: ./.github/actions/upload-coverage
-    |         ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |         |     |
-    |         |     use '$/...' instead of './...'
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
+    |         |
     |         this step
     |
     = note: audit confidence → High
@@ -453,7 +452,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:184:15
     |
 183 |       - name: Cache rust and pip
-    |         ------------------------ this step
+    |         ---- this step
 184 |         uses: ./.github/actions/cache
     |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -464,7 +463,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:190:15
     |
 188 |       - name: Clone test vectors
-    |         ------------------------ this step
+    |         ---- this step
 189 |         timeout-minutes: 2
 190 |         uses: ./.github/actions/fetch-vectors
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
@@ -476,9 +475,8 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:210:15
     |
 210 |       - uses: ./.github/actions/upload-coverage
-    |         ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |         |     |
-    |         |     use '$/...' instead of './...'
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
+    |         |
     |         this step
     |
     = note: audit confidence → High
@@ -488,7 +486,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:247:15
     |
 246 |       - name: Cache rust and pip
-    |         ------------------------ this step
+    |         ---- this step
 247 |         uses: ./.github/actions/cache
     |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -499,7 +497,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:253:15
     |
 251 |       - name: Clone test vectors
-    |         ------------------------ this step
+    |         ---- this step
 252 |         timeout-minutes: 2
 253 |         uses: ./.github/actions/fetch-vectors
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
@@ -511,9 +509,8 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:273:15
     |
 273 |       - uses: ./.github/actions/upload-coverage
-    |         ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |         |     |
-    |         |     use '$/...' instead of './...'
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
+    |         |
     |         this step
     |
     = note: audit confidence → High
@@ -523,7 +520,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:298:15
     |
 297 |       - name: Cache rust and pip
-    |         ------------------------ this step
+    |         ---- this step
 298 |         uses: ./.github/actions/cache
     |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -534,7 +531,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:316:15
     |
 314 |       - name: Clone test vectors
-    |         ------------------------ this step
+    |         ---- this step
 315 |         timeout-minutes: 2
 316 |         uses: ./.github/actions/fetch-vectors
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
@@ -546,9 +543,8 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:342:15
     |
 342 |       - uses: ./.github/actions/upload-coverage
-    |         ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |         |     |
-    |         |     use '$/...' instead of './...'
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
+    |         |
     |         this step
     |
     = note: audit confidence → High
@@ -558,7 +554,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:373:15
     |
 372 |       - name: Cache rust and pip
-    |         ------------------------ this step
+    |         ---- this step
 373 |         uses: ./.github/actions/cache
     |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -569,7 +565,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:395:15
     |
 393 |       - name: Clone test vectors
-    |         ------------------------ this step
+    |         ---- this step
 394 |         timeout-minutes: 2
 395 |         uses: ./.github/actions/fetch-vectors
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
@@ -581,9 +577,8 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:407:15
     |
 407 |       - uses: ./.github/actions/upload-coverage
-    |         ------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |         |     |
-    |         |     use '$/...' instead of './...'
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
+    |         |
     |         this step
     |
     = note: audit confidence → High
@@ -593,7 +588,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/ci.yml:486:15
     |
 485 |       - name: Cache rust and pip
-    |         ------------------------ this step
+    |         ---- this step
 486 |         uses: ./.github/actions/cache
     |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -630,7 +625,7 @@ warning[archived-uses]: action or reusable workflow from archived repository
 23 |       - uses: tibdex/github-app-token@3beb63f4bd073e61482598c45c71c1019b59b73a # v2.1.0
    |               ^^^^^^^^^^^^^^^^^^^^^^^ repository is archived
 24 |         id: generate-token
-   |         ------------------ this step
+   |         -- this step
    |
    = note: audit confidence → High
 
@@ -638,7 +633,7 @@ info[superfluous-actions]: action functionality is already included by the runne
   --> .github/workflows/downstream-version-bump.yml:30:15
    |
 29 |       - name: Create Pull Request
-   |         ------------------------- this step
+   |         ---- this step
 30 |         uses: peter-evans/create-pull-request@c0f553fe549906ede9cf27b5156039d195d2ece0 # v8.1.0
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `gh pr create` in a script step
    |
@@ -657,7 +652,7 @@ help[concurrency-limits]: insufficient job-level concurrency limits
    | |_________________________^ workflow is missing concurrency setting
 ...
 20 |       name: "linkcheck"
-   |       ----------------- job affected by missing workflow concurrency
+   |       ---- job affected by missing workflow concurrency
    |
    = note: audit confidence → High
 
@@ -665,7 +660,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
   --> .github/workflows/linkcheck.yml:32:15
    |
 31 |       - name: Cache rust and pip
-   |         ------------------------ this step
+   |         ---- this step
 32 |         uses: ./.github/actions/cache
    |               ^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
    |
@@ -909,45 +904,36 @@ help[concurrency-limits]: insufficient job-level concurrency limits
     | |______________________________^ workflow is missing concurrency setting
 ...
  29 |       name: sdists
-    |       ------------ job affected by missing workflow concurrency
+    |       ---- job affected by missing workflow concurrency
 ...
 112 |       name: "${{ matrix.PYTHON.VERSION }} for ${{ matrix.MANYLINUX.NAME }}"
-    |       --------------------------------------------------------------------- job affected by missing workflow concurrency
+    |       ---- job affected by missing workflow concurrency
 ...
 224 |       name: "${{ matrix.PYTHON.VERSION }} ABI ${{ matrix.PYTHON.ABI_VERSION }} macOS ${{ matrix.PYTHON.ARCHFLAGS }}"
-    |       -------------------------------------------------------------------------------------------------------------- job affected by missing workflow concurrency
+    |       ---- job affected by missing workflow concurrency
 ...
 327 |       name: "${{ matrix.PYTHON.VERSION }} ${{ matrix.WINDOWS.WINDOWS }} ${{ matrix.PYTHON.ABI_VERSION }}"
-    |       --------------------------------------------------------------------------------------------------- job affected by missing workflow concurrency
+    |       ---- job affected by missing workflow concurrency
     |
     = note: audit confidence → High
 
 info[superfluous-actions]: action functionality is already included by the runner
    --> .github/workflows/wheel-builder.yml:266:15
     |
-266 |         - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
-    |           -     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `rustup` and/or `cargo` in a script step
-    |  _________|
-    | |
-267 | |         with:
-268 | |           toolchain: stable
-269 | |           # Add the x86-64 target in addition to the native arch (arm64)
-270 | |           target: x86_64-apple-darwin
-    | |_____________________________________- this step
+266 |       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `rustup` and/or `cargo` in a script step
+    |         |
+    |         this step
     |
     = note: audit confidence → Medium
 
 info[superfluous-actions]: action functionality is already included by the runner
    --> .github/workflows/wheel-builder.yml:351:15
     |
-351 |         - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
-    |           -     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `rustup` and/or `cargo` in a script step
-    |  _________|
-    | |
-352 | |         with:
-353 | |           toolchain: stable
-354 | |           target: ${{ matrix.WINDOWS.RUST_TRIPLE }}
-    | |___________________________________________________- this step
+351 |       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+    |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `rustup` and/or `cargo` in a script step
+    |         |
+    |         this step
     |
     = note: audit confidence → Medium
 
@@ -955,7 +941,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/wheel-builder.yml:167:15
     |
 166 |       - name: Smoketest
-    |         --------------- this step
+    |         ---- this step
 167 |         uses: ./.github/actions/wheel-smoketest
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -966,7 +952,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/wheel-builder.yml:298:15
     |
 297 |       - name: Smoketest
-    |         --------------- this step
+    |         ---- this step
 298 |         uses: ./.github/actions/wheel-smoketest
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -977,7 +963,7 @@ help[self-repository]: use GitHub's dedicated self-repository syntax
    --> .github/workflows/wheel-builder.yml:383:15
     |
 382 |       - name: Smoketest
-    |         --------------- this step
+    |         ---- this step
 383 |         uses: ./.github/actions/wheel-smoketest
     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
     |
@@ -1014,7 +1000,7 @@ warning[archived-uses]: action or reusable workflow from archived repository
 42 |       - uses: tibdex/github-app-token@3beb63f4bd073e61482598c45c71c1019b59b73a # v2.1.0
    |               ^^^^^^^^^^^^^^^^^^^^^^^ repository is archived
 43 |         id: generate-token
-   |         ------------------ this step
+   |         -- this step
    |
    = note: audit confidence → High
 
@@ -1022,7 +1008,7 @@ info[superfluous-actions]: action functionality is already included by the runne
   --> .github/workflows/x509-limbo-version-bump.yml:49:15
    |
 48 |       - name: Create Pull Request
-   |         ------------------------- this step
+   |         ---- this step
 49 |         uses: peter-evans/create-pull-request@c0f553fe549906ede9cf27b5156039d195d2ece0 # v8.1.0
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `gh pr create` in a script step
    |

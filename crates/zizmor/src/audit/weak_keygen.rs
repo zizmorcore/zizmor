@@ -59,14 +59,25 @@ impl WeakKeygen {
                     }
                 }
 
+                // NOTE(ww): The personas here are currently somewhat subjective.
+                // The rough idea is to flag keys at or below (approximately) 112
+                // bits of symmetric security as weak under the "regular" persona,
+                // and below 128 bits of symmetric security as weak under the "pedantic" persona.
+                //
+                // These correspond to Table 4 in NIST SP 800-57 Part 1 Rev. 6, IPD
+                // (December 2025):
+                // https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf
                 match (key_type, key_length.map(|len| len.parse::<u64>())) {
                     (Some("rsa"), Some(Ok(len))) if len <= 2048 => Some(Persona::Regular),
-                    (Some("rsa"), Some(Ok(len))) if len < 4096 => Some(Persona::Pedantic),
+                    // RSA 3072 is currently considered to be no weaker than 128 bits of symmetric security.
+                    (Some("rsa"), Some(Ok(len))) if len < 3072 => Some(Persona::Pedantic),
+                    // There are technically stronger DSA key sizes, but they are rarely used in practice.
                     (Some("dsa"), _) => Some(Persona::Regular),
                     (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len <= 256 => {
                         Some(Persona::Regular)
                     }
-                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len < 521 => {
+                    // ECDSA 384 is currently considered to be no weaker than 128 bits of symmetric security.
+                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len < 384 => {
                         Some(Persona::Pedantic)
                     }
                     _ => None,
@@ -158,12 +169,7 @@ impl WeakKeygen {
                     .confidence(Confidence::High)
                     .persona(persona)
                     .add_location(step.location().hidden())
-                    .add_location(
-                        step.location()
-                            .with_keys(["run".into()])
-                            .key_only()
-                            .annotated("this step"),
-                    )
+                    .add_location(step.location_with_grip())
                     .add_location(
                         step.location()
                             .primary()

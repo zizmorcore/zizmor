@@ -864,7 +864,7 @@ fn test_dangerous_trigger_cache_write() -> anyhow::Result<()> {
        | ^^^^^^^^^^^^^^^^^ cache writes enabled here
     ...
     15 |     name: foo
-       |     --------- this job can write to the cache
+       |     ---- this job can write to the cache
        |
        = note: audit confidence → High
        = note: this finding has an auto-fix
@@ -887,7 +887,7 @@ fn test_dangerous_trigger_cache_write() -> anyhow::Result<()> {
        | ----------------------- trigger provides elevated access to external actors
     ...
     15 |     name: foo
-       |     --------- this job can write to the cache
+       |     ---- this job can write to the cache
     16 |     cache-mode: write
        |     ^^^^^^^^^^^^^^^^^ cache writes enabled here
        |

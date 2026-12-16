@@ -605,7 +605,7 @@ fn test_issue_1664() -> Result<()> {
        | |____________^ workflow is missing concurrency setting
     ...
     12 |       name: Repro
-       |       ----------- job affected by missing workflow concurrency
+       |       ---- job affected by missing workflow concurrency
        |
        = note: audit confidence → High
 

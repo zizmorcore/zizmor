@@ -223,7 +223,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:22:17
    |
 20 |       - name: vulnerable-1
-   |         ------------------ this step
+   |         ---- this step
 21 |         run: echo hello
 22 |         if: ${{ github.actor == 'dependabot[bot]' }}
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -235,7 +235,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:26:17
    |
 24 |       - name: vulnerable-2
-   |         ------------------ this step
+   |         ---- this step
 25 |         run: echo hello
 26 |         if: ${{ github.actor == 'dependabot[bot]' && github.repository == 'example/example' }}
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -247,7 +247,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:30:13
    |
 28 |       - name: vulnerable-3
-   |         ------------------ this step
+   |         ---- this step
 29 |         run: echo hello
 30 |         if: github.actor == 'renovate[bot]'
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable

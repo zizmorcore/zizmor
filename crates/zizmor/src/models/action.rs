@@ -250,8 +250,12 @@ impl<'doc> Locatable<'doc> for CompositeStep<'doc> {
         } else if self.inner.id.is_some() {
             self.location().with_keys(["id".into()])
         } else {
-            self.location()
+            match self.inner.body {
+                action::StepBody::Uses { .. } => self.location().with_keys(["uses".into()]),
+                action::StepBody::Run { .. } => self.location().with_keys(["run".into()]),
+            }
         }
+        .key_only()
     }
 }
 
