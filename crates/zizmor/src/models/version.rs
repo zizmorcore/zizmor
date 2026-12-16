@@ -1,5 +1,5 @@
 //! Parsing and comparison of versions, as they appear in
-//! tags on GitHub Actions `uses:` directives.
+//! GitHub Actions `uses:` and pre-commit `rev:` fields.
 //!
 //! This implements something similar but not identical to
 //! [semantic versioning](https://semver.org/), as GitHub Actions
@@ -43,6 +43,23 @@ static_regex!(
     "#
 );
 
+// pre-commit pins hook repositories with comments like `# frozen: v1.2.3`.
+// See `pre-commit autoupdate --freeze` for details.
+static_regex!(
+    FROZEN_COMMENT_PATTERN,
+    r#"(?x)                             # verbose mode
+    ^                                   # start of string
+    \#                                  # start of comment
+    \s*                                 # optional whitespace
+    frozen:                             # frozen prefix
+    \s*                                 # optional whitespace
+    (                                   # start capturing group for version
+      \S+                               # one or more non-whitespace characters
+    )                                   # end capturing group for version
+    $                                   # end of string
+    "#
+);
+
 /// A "raw" version.
 ///
 /// This represents an arbitrary string that we *think* is a version
@@ -66,12 +83,28 @@ impl<'a> RawVersion<'a> {
             && let Some(version_match) = captures.get(1)
         {
             Some(version_match.as_str().into())
-        } else if let Some(captures) = VERSION_COMMENT_PATTERN.captures(comment)
+        } else {
+            Self::from_plain_comment(comment)
+        }
+    }
+
+    fn from_plain_comment(comment: &'a str) -> Option<Self> {
+        let version = VERSION_COMMENT_PATTERN.captures(comment)?.get(1)?.as_str();
+        // Compact tool annotations also match the single-token fallback.
+        if version.starts_with("ratchet:") || version.starts_with("frozen:") {
+            return None;
+        }
+        Some(version.into())
+    }
+
+    /// Recognize `pre-commit autoupdate --freeze` and plain version comments.
+    pub(crate) fn from_pre_commit_comment(comment: &Comment<'a>) -> Option<Self> {
+        if let Some(captures) = FROZEN_COMMENT_PATTERN.captures(comment.as_raw())
             && let Some(version_match) = captures.get(1)
         {
             Some(version_match.as_str().into())
         } else {
-            None
+            Self::from_plain_comment(comment.as_raw())
         }
     }
 
