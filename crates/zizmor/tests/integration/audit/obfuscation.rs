@@ -274,6 +274,19 @@ fn test_issue_2464() -> Result<()> {
     Ok(())
 }
 
+/// Bug #2647: we should not flag strings containing line breaks as constant-reducible,
+/// since there's no literal they can be rewritten to.
+#[test]
+fn test_issue_2647() -> Result<()> {
+    insta::assert_snapshot!(
+        Zizmor::cargo_bin()
+        .input(input_under_test("obfuscation/issue-2647-repro.yml")).run()?,
+        @"No findings to report. Good job!"
+    );
+
+    Ok(())
+}
+
 /// Test that we correctly replace `${{ 'foo' }}` with `foo` instead of `${{ foo }}`.
 ///
 /// Reproducer for #1578; see: <https://github.com/zizmorcore/zizmor/issues/1578>.
