@@ -61,12 +61,12 @@ impl WeakKeygen {
 
                 match (key_type, key_length.map(|len| len.parse::<u64>())) {
                     (Some("rsa"), Some(Ok(len))) if len <= 2048 => Some(Persona::Regular),
-                    (Some("rsa"), Some(Ok(len))) if len < 3072 => Some(Persona::Pedantic),
+                    (Some("rsa"), Some(Ok(len))) if len < 4096 => Some(Persona::Pedantic),
                     (Some("dsa"), _) => Some(Persona::Regular),
                     (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len <= 256 => {
                         Some(Persona::Regular)
                     }
-                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len < 384 => {
+                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len < 521 => {
                         Some(Persona::Pedantic)
                     }
                     _ => None,
@@ -154,7 +154,7 @@ impl WeakKeygen {
         for (subfeature, persona) in self.weak_keygen_candidates(run, shell)? {
             findings.push(
                 Self::finding()
-                    .severity(Severity::Low)
+                    .severity(Severity::High)
                     .confidence(Confidence::High)
                     .persona(persona)
                     .add_location(step.location().hidden())
@@ -175,6 +175,6 @@ impl WeakKeygen {
             );
         }
 
-        Ok(Vec::new())
+        Ok(findings)
     }
 }

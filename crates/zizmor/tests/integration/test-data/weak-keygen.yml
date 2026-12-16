@@ -1,0 +1,30 @@
+name: weak-keygen
+
+on: push
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vulnerable:
+    name: vulnerable
+    runs-on: ubuntu-latest
+    steps:
+      # NOT OK: 1024-bit RSA key
+      - name: vulnerable-1
+        run: ssh-keygen -t rsa -b 1024 -f /tmp/testkey -N ""
+
+      # NOT OK: 512-bit RSA key
+      - name: vulnerable-2
+        run: ssh-keygen -t rsa -b 512 -f /tmp/testkey -N ""
+
+      # NOT OK: 2048-bit RSA key
+      - name: vulnerable-3
+        run: ssh-keygen -t rsa -b 2048 -f /tmp/testkey -N ""
+
+      # NOT OK: any DSA key
+      - name: vulnerable-4
+        run: ssh-keygen -t dsa -f /tmp/testkey -N ""
