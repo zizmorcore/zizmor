@@ -449,6 +449,7 @@ impl Audit for UseTrustedPublishing {
                                 .primary()
                                 .with_keys(["run".into()])
                                 .subfeature(subfeature)
+                                // TODO: Better annotation here.
                                 .annotated("this command"),
                         )
                         .build(step)?,
