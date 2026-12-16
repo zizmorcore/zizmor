@@ -301,7 +301,7 @@ mod tests {
 
     use crate::models::version::{RATCHET_COMMENT_PATTERN, VERSION_COMMENT_PATTERN};
 
-    use super::{Version, VersionNumber, VersionRange};
+    use super::{RawVersion, Version, VersionNumber, VersionRange};
 
     #[test]
     fn test_version_comment_pattern() {
@@ -374,6 +374,42 @@ mod tests {
                 }
                 (Some(_), Some(_)) => (),
             }
+        }
+    }
+
+    #[test]
+    fn test_version_comments_by_input() {
+        use crate::finding::location::{Comment, ConcreteLocation, Point};
+
+        for (raw, action, pre_commit) in [
+            ("# frozen: v0.14.14", None, Some("v0.14.14")),
+            ("# frozen: 6.0.0", None, Some("6.0.0")),
+            ("#frozen:v1.2.3", None, Some("v1.2.3")),
+            ("# ratchet:actions/checkout@v4", Some("v4"), None),
+            ("# v1.2.3", Some("v1.2.3"), Some("v1.2.3")),
+            ("# tag=release-1", Some("release-1"), Some("release-1")),
+            ("# frozen:", None, None),
+            ("# frozen: v1 extra", None, None),
+        ] {
+            let location = ConcreteLocation::new(
+                Point { row: 0, column: 0 },
+                Point {
+                    row: 0,
+                    column: raw.len(),
+                },
+                0..raw.len(),
+            );
+            let comment = Comment::new(raw, location);
+            assert_eq!(
+                RawVersion::from_comment(&comment).map(|v| v.as_raw()),
+                action,
+                "{raw}"
+            );
+            assert_eq!(
+                RawVersion::from_pre_commit_comment(&comment).map(|v| v.as_raw()),
+                pre_commit,
+                "{raw}"
+            );
         }
     }
 
