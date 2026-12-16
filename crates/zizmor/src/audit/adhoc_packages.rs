@@ -10,29 +10,7 @@ use crate::{
     utils,
 };
 
-const BASH_COMMAND_QUERY: &str = "(command name: (_) @cmd argument: (_)+ @args) @span";
-// Include non-argument children in the repetition so they don't split the captures.
-const PWSH_COMMAND_QUERY: &str = r#"
-(command
-  name: [
-    (command_name) @cmd
-    (invocation_operator_command command: (command_argument) @cmd)
-  ]
-  [
-    (command_argument) @args
-    (command_parameter) @args
-    (redirection)
-    (comment)
-    (line_continuation)
-    (verbatim_arguments)
-  ]+
-) @span
-"#;
-
-pub(crate) struct AdhocPackages {
-    bash_command_query: utils::SpannedQuery,
-    pwsh_command_query: utils::SpannedQuery,
-}
+pub(crate) struct AdhocPackages;
 
 audit_meta!(
     AdhocPackages,
@@ -129,8 +107,8 @@ impl AdhocPackages {
     ) -> Result<Vec<Subfeature<'doc>>, AuditError> {
         let normalized = utils::normalize_shell(shell);
         let query = match normalized {
-            "bash" | "sh" | "zsh" => &self.bash_command_query,
-            "pwsh" | "powershell" => &self.pwsh_command_query,
+            "bash" | "sh" | "zsh" => &utils::BASH_COMMAND_QUERY,
+            "pwsh" | "powershell" => &utils::PWSH_COMMAND_QUERY,
             _ => {
                 tracing::debug!("unable to analyze 'run:' block: unknown shell '{normalized}'");
                 return Ok(vec![]);
@@ -226,10 +204,7 @@ impl AdhocPackages {
 #[async_trait::async_trait]
 impl Audit for AdhocPackages {
     fn new(_state: &AuditState) -> Result<Self, AuditLoadError> {
-        Ok(Self {
-            bash_command_query: utils::SpannedQuery::new(BASH_COMMAND_QUERY, &utils::BASH),
-            pwsh_command_query: utils::SpannedQuery::new(PWSH_COMMAND_QUERY, &utils::PWSH),
-        })
+        Ok(Self)
     }
 
     async fn audit_step<'doc>(
