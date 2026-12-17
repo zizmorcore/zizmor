@@ -26,7 +26,9 @@ of `zizmor`.
 
 - Remote input collection is now faster and uses less peak memory (#2602)
 
-- zizmor is now faster and uses less peak memory on small inputs
+- The [github-env] audit is now faster and uses less peak memory on small inputs (#2655)
+
+    Many thanks to @shaanmajid for implementing this improvement!
 
 ### Enhancements 🌱
 
