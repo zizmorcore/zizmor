@@ -2847,6 +2847,44 @@ once it's configured:
     See: [Trusted publishing for nuget.org]
 </div>
 
+## `weak-keygen`
+
+| Type     | Examples                     | Introduced in | Works offline  | Auto-fixes available | Configurable |
+|----------|------------------------------|---------------|----------------|--------------------| ---------------|
+| Workflow, Action  | [weak-keygen.yml] | v1.34.0        | ✅             | ❌                 | ❌  |
+
+[weak-keygen.yml]: https://github.com/zizmorcore/zizmor/blob/main/crates/zizmor/tests/integration/test-data/weak-keygen.yml
+
+Detects key generation commands that produce weak asymmetric keypairs.
+
+This audit produces three kinds of findings:
+
+- In the default persona, it flags key generation commands that produce keys with less than
+  128 bits of symmetric-equivalent security.
+- In the pedantic persona, it flags key generation commands that produce keys with less than
+  192 bits of symmetric-equivalent security.
+- In the auditor persona, it flags key generation commands that produce keys that are not
+  "post-quantum," i.e. not resistant to a cryptographically relevant quantum computer.
+
+These symmetric equivalences are derived from [NIST SP 800-57 Part 1, Revision 6, IPD].
+
+[NIST SP 800-57 Part 1, Revision 6, IPD]: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf
+
+### Remediation
+
+Depending on the use case and compatibility constraints, most users should
+either use keys with at least 128 bits of symmetric-equivalent security or use fully PQ-ready keys.
+
+Some options:
+
+| Key | Symmetric-Equivalent Security | PQ-Ready |
+|---------|-------------------------------|----------|
+| P-384 | Approx. 128 bits | No |
+| P-521 | Approx. 128 bits | No |
+| RSA 3072 | Approx. 128 bits | No |
+| RSA 4096 | Approx. 140 bits | No |
+
+
 [Dependabot]: https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/keeping-your-actions-up-to-date-with-dependabot
 
 [Renovate]: https://docs.renovatebot.com/modules/manager/github-actions/

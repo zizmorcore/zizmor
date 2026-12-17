@@ -306,10 +306,10 @@ warning[excessive-permissions]: overly broad permissions
 info[use-trusted-publishing]: prefer trusted publishing for authentication
   --> .github/workflows/cache-poisoning.yml:58:14
    |
+57 |       - name: Publish on crates.io
+   |         ---- this step
 58 |         run: cargo publish --token ${{ secrets.CRATESIO_PUBLISH_TOKEN }}
-   |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-   |         |
-   |         this step
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
    |
    = note: audit confidence → High
 

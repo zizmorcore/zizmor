@@ -729,10 +729,11 @@ warning[excessive-permissions]: overly broad permissions
 info[use-trusted-publishing]: prefer trusted publishing for authentication
   --> .github/workflows/publish-crates.yml:31:14
    |
+29 |       - name: Publish workspace crates
+   |         ---- this step
+30 |         # Note `--no-verify` is safe because we do a publish dry-run elsewhere in CI
 31 |         run: cargo publish --workspace --no-verify
-   |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-   |         |
-   |         this step
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
    |
    = note: audit confidence → High
 

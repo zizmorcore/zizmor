@@ -68,18 +68,28 @@ impl WeakKeygen {
                 // (December 2025):
                 // https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf
                 match (key_type, key_length.map(|len| len.parse::<u64>())) {
-                    (Some("rsa"), Some(Ok(len))) if len <= 2048 => Some(Persona::Regular),
-                    // RSA 3072 is currently considered to be no weaker than 128 bits of symmetric security.
-                    (Some("rsa"), Some(Ok(len))) if len < 3072 => Some(Persona::Pedantic),
-                    // There are technically stronger DSA key sizes, but they are rarely used in practice.
+                    // Up to ~128 bits.
+                    (Some("rsa"), Some(Ok(len))) if len <= 3072 => Some(Persona::Regular),
+                    // Up to ~192 bits.
+                    (Some("rsa"), Some(Ok(len))) if len < 7680 => Some(Persona::Pedantic),
+                    // >=192 bits, but not PQ.
+                    (Some("rsa"), _) => Some(Persona::Auditor),
+                    // There are technically stronger DSA key sizes, but they are rarely used in practice,
+                    // and ssh-keygen itself only supports 1024-bit DSA keys (~80 bits symmetric).
                     (Some("dsa"), _) => Some(Persona::Regular),
+                    // Up to ~128 bits.
                     (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len <= 256 => {
                         Some(Persona::Regular)
                     }
-                    // ECDSA 384 is currently considered to be no weaker than 128 bits of symmetric security.
-                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len < 384 => {
-                        Some(Persona::Pedantic)
+                    // Up to ~192 bits.
+                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len <= 384 => {
+                        Some(Persona::Regular)
                     }
+                    // >=192 bits, but not PQ.
+                    (Some("ecdsa" | "ecdsa-sk"), _) => Some(Persona::Auditor),
+                    // Ed25519 is ~128 bits symmetric.
+                    (Some("ed25519" | "ed25519-sk"), None) => Some(Persona::Regular),
+                    // TODO: Bother matching explicitly on mldsa hybrids?
                     _ => None,
                 }
             }
