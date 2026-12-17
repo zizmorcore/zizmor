@@ -19,7 +19,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:11:9
        |
      9 |     name: hackme
-       |     ------------ this job
+       |     ---- this job
     10 |     runs-on: ubuntu-latest
     11 |     if: github.actor == 'dependabot[bot]'
        |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -31,7 +31,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:15:17
        |
     13 |       - name: vulnerable-1
-       |         ------------------ this step
+       |         ---- this step
     14 |         run: echo hello
     15 |         if: ${{ github.actor == 'dependabot[bot]' }}
        |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -43,7 +43,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:19:17
        |
     17 |       - name: vulnerable-2
-       |         ------------------ this step
+       |         ---- this step
     18 |         run: echo hello
     19 |         if: ${{ github.actor == 'dependabot[bot]' && github.repository == 'example/example' }}
        |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -55,7 +55,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:23:13
        |
     21 |       - name: vulnerable-3
-       |         ------------------ this step
+       |         ---- this step
     22 |         run: echo hello
     23 |         if: github.actor == 'renovate[bot]'
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -67,7 +67,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:32:13
        |
     29 |       - name: vulnerable-5
-       |         ------------------ this step
+       |         ---- this step
     ...
     32 |         if: github.ACTOR == 'dependabot[bot]'
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -79,7 +79,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:37:13
        |
     34 |       - name: vulnerable-6
-       |         ------------------ this step
+       |         ---- this step
     ...
     37 |         if: github.actor == 'mystery[bot]'
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -91,7 +91,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:42:13
        |
     39 |       - name: vulnerable-7
-       |         ------------------ this step
+       |         ---- this step
     ...
     42 |         if: github['actor'] == 'dependabot[bot]'
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -103,7 +103,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:47:13
        |
     44 |       - name: vulnerable-8
-       |         ------------------ this step
+       |         ---- this step
     ...
     47 |         if: github['ACTOR'] == 'dependabot[bot]'
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -115,7 +115,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:52:13
        |
     49 |       - name: vulnerable-9
-       |         ------------------ this step
+       |         ---- this step
     ...
     52 |         if: github.actor_id == 49699333
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -127,7 +127,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:56:13
        |
     54 |       - name: vulnerable-10
-       |         ------------------- this step
+       |         ---- this step
     55 |         run: echo hello
     56 |         if: github['ACTOR_ID'] == 49699333
        |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -139,7 +139,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:60:17
        |
     58 |       - name: vulnerable-11
-       |         ------------------- this step
+       |         ---- this step
     59 |         run: echo hello
     60 |         if: ${{ github.actor_id == '49699333' }}
        |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -151,7 +151,7 @@ fn test_regular_persona() -> anyhow::Result<()> {
       --> @@INPUT@@:65:9
        |
     63 |     name: hackme-reusable
-       |     --------------------- this job
+       |     ---- this job
     64 |     # ensure we check reusable workflow calls
     65 |     if: github.actor == 'dependabot[bot]'
        |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable

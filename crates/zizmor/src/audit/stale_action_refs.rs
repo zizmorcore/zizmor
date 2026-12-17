@@ -9,37 +9,33 @@ use crate::{
     Persona,
     audit::AuditError,
     finding::{Confidence, Finding, Severity, location::Locatable},
-    github,
+    git,
     models::{
         AsDocument, StepCommon,
         action::CompositeStep,
-        uses::RepositoryUsesExt as _,
+        repo_ref::RepoRef,
         workflow::{ReusableWorkflowCallJob, Step},
     },
     state::AuditState,
 };
 
 pub(crate) struct StaleActionRefs {
-    client: github::Client,
+    client: git::Client,
 }
-
-audit_meta!(
-    StaleActionRefs,
-    "stale-action-refs",
-    "commit hash does not point to a Git tag"
-);
 
 impl StaleActionRefs {
     async fn is_stale_action_ref(&self, uses: &RepositoryUses) -> Result<bool, AuditError> {
-        let tag = match uses.commit_ref() {
-            Some(commit_ref) => self
-                .client
-                .longest_tag_for_commit(&uses.into(), uses.subpath(), commit_ref)
-                .await
-                .map_err(Self::err)?,
-            None => return Ok(false),
+        let Some(oid) = RepoRef::from(uses).oid() else {
+            return Ok(false);
         };
-        Ok(tag.is_none())
+
+        let refs = self
+            .client
+            .list_refs(uses.slug())
+            .await
+            .map_err(Self::err)?;
+
+        Ok(!refs.by_kind(git::RefKind::Tag).any(|tag| tag.oid() == oid))
     }
 
     async fn process_uses<'a, 'doc, S>(
@@ -83,6 +79,12 @@ impl StaleActionRefs {
     }
 }
 
+audit_meta!(
+    StaleActionRefs,
+    "stale-action-refs",
+    "commit hash does not point to a Git tag"
+);
+
 #[async_trait::async_trait]
 impl Audit for StaleActionRefs {
     fn new(state: &AuditState) -> Result<Self, AuditLoadError>
@@ -96,7 +98,7 @@ impl Audit for StaleActionRefs {
         }
 
         state
-            .gh_client
+            .git_client
             .clone()
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
             .map(|client| Self { client })

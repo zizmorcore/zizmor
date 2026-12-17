@@ -9,56 +9,7 @@ use crate::{
     finding::{Confidence, Persona, Severity, location::SymbolicLocation},
 };
 
-audit_meta!(
-    UndocumentedPermissions,
-    "undocumented-permissions",
-    "permissions without explanatory comments"
-);
-
 pub(crate) struct UndocumentedPermissions;
-
-#[async_trait::async_trait]
-impl Audit for UndocumentedPermissions {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_workflow<'doc>(
-        &self,
-        workflow: &'doc crate::models::workflow::Workflow,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<crate::finding::Finding<'doc>>, AuditError> {
-        let mut findings = vec![];
-
-        // Check workflow-level permissions
-        if let Some(finding) = self.check_permissions_documentation(
-            &workflow.permissions,
-            workflow.location(),
-            workflow,
-        )? {
-            findings.push(finding);
-        }
-
-        // Check job-level permissions
-        for job in workflow.jobs() {
-            let (permissions, job_location) = match job {
-                Job::NormalJob(job) => (&job.permissions, job.location()),
-                Job::ReusableWorkflowCallJob(job) => (&job.permissions, job.location()),
-            };
-
-            if let Some(finding) =
-                self.check_permissions_documentation(permissions, job_location, workflow)?
-            {
-                findings.push(finding);
-            }
-        }
-
-        Ok(findings)
-    }
-}
 
 impl UndocumentedPermissions {
     fn check_permissions_documentation<'a>(
@@ -132,5 +83,54 @@ impl UndocumentedPermissions {
             .comments
             .iter()
             .any(|comment| comment.is_meaningful()))
+    }
+}
+
+audit_meta!(
+    UndocumentedPermissions,
+    "undocumented-permissions",
+    "permissions without explanatory comments"
+);
+
+#[async_trait::async_trait]
+impl Audit for UndocumentedPermissions {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_workflow<'doc>(
+        &self,
+        workflow: &'doc crate::models::workflow::Workflow,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<crate::finding::Finding<'doc>>, AuditError> {
+        let mut findings = vec![];
+
+        // Check workflow-level permissions
+        if let Some(finding) = self.check_permissions_documentation(
+            &workflow.permissions,
+            workflow.location(),
+            workflow,
+        )? {
+            findings.push(finding);
+        }
+
+        // Check job-level permissions
+        for job in workflow.jobs() {
+            let (permissions, job_location) = match job {
+                Job::NormalJob(job) => (&job.permissions, job.location()),
+                Job::ReusableWorkflowCallJob(job) => (&job.permissions, job.location()),
+            };
+
+            if let Some(finding) =
+                self.check_permissions_documentation(permissions, job_location, workflow)?
+            {
+                findings.push(finding);
+            }
+        }
+
+        Ok(findings)
     }
 }

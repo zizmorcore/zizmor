@@ -1,0 +1,20 @@
+name: issue-2647-repro
+on: [push]
+concurrency:
+  group: ${{ github.run_id }}
+
+permissions: {}
+
+jobs:
+  repro:
+    name: repro
+    runs-on: ubuntu-latest
+    steps:
+      - name: repro
+        run: env
+        env:
+          LF: ${{ join(github.event.commits.*.id, fromJSON('"\n"')) }}
+          CR: ${{ join(github.event.commits.*.id, fromJSON('"\r"')) }}
+          CRLF: ${{ join(github.event.commits.*.id, fromJSON('"\r\n"')) }}
+          INNER: ${{ join(github.event.commits.*.id, fromJSON('"a\nb"')) }}
+          WHOLE: ${{ fromJSON('"\n"') }}

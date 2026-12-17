@@ -37,36 +37,6 @@ pub(crate) struct PreCommitConfig {
     inner: pre_commit_models::config::Config,
 }
 
-impl<'de> Validatable<'de> for PreCommitConfig {
-    type Target = pre_commit_models::config::Config;
-
-    type Skeleton = yaml_serde::Mapping;
-
-    fn validator() -> &'static jsonschema::Validator {
-        &PRE_COMMIT_CONFIG_VALIDATOR
-    }
-}
-
-impl<'a> AsDocument<'a, 'a> for PreCommitConfig {
-    fn as_document(&'a self) -> &'a yamlpath::Document {
-        &self.document
-    }
-}
-
-impl std::ops::Deref for PreCommitConfig {
-    type Target = pre_commit_models::config::Config;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl std::fmt::Debug for PreCommitConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{key}", key = self.key)
-    }
-}
-
 impl PreCommitConfig {
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
         let inner = Self::validate(&contents)?;
@@ -106,6 +76,36 @@ impl PreCommitConfig {
 
     pub(crate) fn repos(&self) -> Repos<'_> {
         Repos::new(self)
+    }
+}
+
+impl<'de> Validatable<'de> for PreCommitConfig {
+    type Target = pre_commit_models::config::Config;
+
+    type Skeleton = yaml_serde::Mapping;
+
+    fn validator() -> &'static jsonschema::Validator {
+        &PRE_COMMIT_CONFIG_VALIDATOR
+    }
+}
+
+impl<'a> AsDocument<'a, 'a> for PreCommitConfig {
+    fn as_document(&'a self) -> &'a yamlpath::Document {
+        &self.document
+    }
+}
+
+impl std::ops::Deref for PreCommitConfig {
+    type Target = pre_commit_models::config::Config;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::fmt::Debug for PreCommitConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{key}", key = self.key)
     }
 }
 
@@ -177,7 +177,7 @@ impl<'doc> Locatable<'doc> for Repo<'doc> {
     }
 
     fn location_with_grip(&self) -> SymbolicLocation<'doc> {
-        self.location().with_keys(["repo".into()])
+        self.location().with_keys(["repo".into()]).key_only()
     }
 }
 
@@ -186,36 +186,6 @@ pub(crate) struct PreCommitHooks {
     pub(crate) link: Option<String>,
     document: yamlpath::Document,
     inner: pre_commit_models::hooks::Hooks,
-}
-
-impl<'de> Validatable<'de> for PreCommitHooks {
-    type Target = pre_commit_models::hooks::Hooks;
-
-    type Skeleton = yaml_serde::Sequence;
-
-    fn validator() -> &'static jsonschema::Validator {
-        &PRE_COMMIT_HOOKS_VALIDATOR
-    }
-}
-
-impl<'a> AsDocument<'a, 'a> for PreCommitHooks {
-    fn as_document(&'a self) -> &'a yamlpath::Document {
-        &self.document
-    }
-}
-
-impl std::ops::Deref for PreCommitHooks {
-    type Target = pre_commit_models::hooks::Hooks;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl std::fmt::Debug for PreCommitHooks {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{key}", key = self.key)
-    }
 }
 
 impl PreCommitHooks {
@@ -253,5 +223,35 @@ impl PreCommitHooks {
             feature_kind: SymbolicFeature::Normal,
             kind: Default::default(),
         }
+    }
+}
+
+impl<'de> Validatable<'de> for PreCommitHooks {
+    type Target = pre_commit_models::hooks::Hooks;
+
+    type Skeleton = yaml_serde::Sequence;
+
+    fn validator() -> &'static jsonschema::Validator {
+        &PRE_COMMIT_HOOKS_VALIDATOR
+    }
+}
+
+impl<'a> AsDocument<'a, 'a> for PreCommitHooks {
+    fn as_document(&'a self) -> &'a yamlpath::Document {
+        &self.document
+    }
+}
+
+impl std::ops::Deref for PreCommitHooks {
+    type Target = pre_commit_models::hooks::Hooks;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::fmt::Debug for PreCommitHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{key}", key = self.key)
     }
 }

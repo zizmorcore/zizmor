@@ -12,7 +12,7 @@ fn test_superfluous_actions() -> anyhow::Result<()> {
       --> @@INPUT@@:16:15
        |
     15 |       - name: setup rust
-       |         ---------------- this step
+       |         ---- this step
     16 |         uses: dtolnay/rust-toolchain@086dfa4efe372cfb6b375460a56e26a62a873d2e # 1.93.1
        |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `rustup` and/or `cargo` in a script step
        |
@@ -22,7 +22,7 @@ fn test_superfluous_actions() -> anyhow::Result<()> {
       --> @@INPUT@@:19:15
        |
     18 |       - name: update comment
-       |         -------------------- this step
+       |         ---- this step
     19 |         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
        |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use `gh pr comment` or `gh issue comment` in a script step
        |

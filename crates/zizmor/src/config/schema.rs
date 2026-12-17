@@ -151,7 +151,8 @@ define_audit_rules! {
     adhoc_packages,
     insecure_url_scheme,
     self_repository,
-    dangerous_checkout;
+    dangerous_checkout,
+    weak_keygen;
 
     [DependabotCooldownRuleConfig] dependabot_cooldown,
     [ForbiddenUsesRuleConfig] forbidden_uses,

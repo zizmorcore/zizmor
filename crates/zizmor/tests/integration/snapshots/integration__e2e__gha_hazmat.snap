@@ -145,56 +145,56 @@ warning[excessive-permissions]: overly broad permissions
    |
    = note: audit confidence → Medium
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/artipacked.yml:35:15
    |
 35 |         uses: actions/checkout@v4
-   |               ^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/artipacked.yml:39:15
    |
 39 |         uses: actions/upload-artifact@v4
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/artipacked.yml:52:15
    |
 52 |       - uses: actions/checkout@v3
-   |               ^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/artipacked.yml:64:15
    |
 64 |         uses: actions/upload-artifact@v3
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/artipacked.yml:78:15
    |
 78 |         uses: actions/checkout@v4
-   |               ^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/artipacked.yml:81:15
    |
 81 |       - uses: actions/upload-artifact@v4
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
@@ -223,7 +223,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:22:17
    |
 20 |       - name: vulnerable-1
-   |         ------------------ this step
+   |         ---- this step
 21 |         run: echo hello
 22 |         if: ${{ github.actor == 'dependabot[bot]' }}
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -235,7 +235,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:26:17
    |
 24 |       - name: vulnerable-2
-   |         ------------------ this step
+   |         ---- this step
 25 |         run: echo hello
 26 |         if: ${{ github.actor == 'dependabot[bot]' && github.repository == 'example/example' }}
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -247,7 +247,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:30:13
    |
 28 |       - name: vulnerable-3
-   |         ------------------ this step
+   |         ---- this step
 29 |         run: echo hello
 30 |         if: github.actor == 'renovate[bot]'
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -306,10 +306,10 @@ warning[excessive-permissions]: overly broad permissions
 info[use-trusted-publishing]: prefer trusted publishing for authentication
   --> .github/workflows/cache-poisoning.yml:58:14
    |
+57 |       - name: Publish on crates.io
+   |         ---- this step
 58 |         run: cargo publish --token ${{ secrets.CRATESIO_PUBLISH_TOKEN }}
-   |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-   |         |
-   |         this step
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
    |
    = note: audit confidence → High
 
@@ -406,24 +406,24 @@ warning[excessive-permissions]: overly broad permissions
    = note: audit confidence → Medium
 
 error[hardcoded-container-credentials]: hardcoded credential in GitHub Actions container configurations
-  --> .github/workflows/hardcoded-credentials.yml:27:7
+  --> .github/workflows/hardcoded-credentials.yml:30:9
    |
-27 | /       credentials:
-28 | |         username: user
-29 | |         # NOT OK: hardcoded credential
-30 | |         password: hackme
-   | |________________________^ container registry password is hard-coded
+25 |     container:
+   |     --------- this container definition
+...
+30 |         password: hackme
+   |         ^^^^^^^^^^^^^^^^ uses a hard-coded credential here
    |
    = note: audit confidence → High
 
 error[hardcoded-container-credentials]: hardcoded credential in GitHub Actions container configurations
-  --> .github/workflows/hardcoded-credentials.yml:34:9
+  --> .github/workflows/hardcoded-credentials.yml:37:11
    |
-34 | /         credentials:
-35 | |           username: user
-36 | |           # NOT OK: hardcoded credential
-37 | |           password: hackme
-   | |__________________________^ service service-1: container registry password is hard-coded
+32 |       service-1:
+   |       --------- this service definition
+...
+37 |           password: hackme
+   |           ^^^^^^^^^^^^^^^^ uses a hard-coded credential here
    |
    = note: audit confidence → High
 
@@ -535,29 +535,29 @@ warning[excessive-permissions]: overly broad permissions
    |
    = note: audit confidence → Medium
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/known-vulnerable-actions.yml:19:15
    |
 19 |       - uses: atlassian/gajira-create@v1.0.1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/known-vulnerable-actions.yml:25:15
    |
 25 |       - uses: rlespinasse/github-slug-action@v4
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/known-vulnerable-actions.yml:28:15
    |
 28 |       - uses: rlespinasse/github-slug-action@4.0.1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
@@ -603,20 +603,20 @@ error[dangerous-triggers]: use of fundamentally insecure workflow trigger
    |
    = note: audit confidence → Medium
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pull-request-target.yml:29:15
    |
 29 |       - uses: actions/checkout@v4
-   |               ^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pull-request-target.yml:35:15
    |
 35 |       - uses: actions/setup-node@v4
-   |               ^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
    = note: this finding has an auto-fix
@@ -676,91 +676,91 @@ info[use-trusted-publishing]: prefer trusted publishing for authentication
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:23:15
    |
 23 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:27:15
    |
 27 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:33:15
    |
 33 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:39:15
    |
 39 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:45:15
    |
 45 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:51:15
    |
 51 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:58:15
    |
 58 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:66:15
    |
 66 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:73:15
    |
 73 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/pypi-manual-credential.yml:81:15
    |
 81 |         uses: pypa/gh-action-pypi-publish@release/v1
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/ref-confusion.yml:26:15
    |
 26 |       - uses: woodruffw/gha-hazmat/ref-confusion@confusable
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
@@ -834,35 +834,35 @@ warning[excessive-permissions]: overly broad permissions
    |
    = note: audit confidence → Medium
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/secrets-inherit.yml:16:11
    |
 16 |     uses: octo-org/example-repo/.github/workflows/called-workflow.yml@main
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/secrets-inherit.yml:21:11
    |
 21 |     uses: octo-org/example-repo/.github/workflows/called-workflow.yml@main
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/secrets-inherit.yml:27:11
    |
 27 |     uses: octo-org/example-repo/.github/workflows/called-workflow.yml@main
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
   --> .github/workflows/secrets-inherit.yml:31:11
    |
 31 |     uses: octo-org/example-repo/.github/workflows/called-workflow.yml@main
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
    |
    = note: audit confidence → High
 
@@ -945,11 +945,11 @@ error[template-injection]: code injection via template expansion
     |
     = note: audit confidence → High
 
-error[unpinned-uses]: unpinned action reference
+error[unpinned-uses]: unpinned repository reference
    --> .github/workflows/template-injection.yml:116:15
     |
 116 |         uses: actions/github-script@v7
-    |               ^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
     |
     = note: audit confidence → High
     = note: this finding has an auto-fix

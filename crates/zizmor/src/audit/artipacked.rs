@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use github_actions_models::common::{
     EnvValue, RepositoryUses, Uses,
@@ -10,8 +10,8 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{Confidence, Finding, Fix, Persona, Severity, location::Routable as _},
-    github::{Client, ClientError},
-    models::{StepBodyCommon, StepCommon, uses::RepositoryUsesExt as _, version::Version},
+    git::{Client, ClientError, types::Rev},
+    models::{StepBodyCommon, StepCommon, repo_ref::RepoRef, version::Version},
     state::AuditState,
     utils::split_patterns,
 };
@@ -24,18 +24,12 @@ pub(crate) struct Artipacked {
     client: Option<Client>,
 }
 
-audit_meta!(
-    Artipacked,
-    "artipacked",
-    "credential persistence through GitHub Actions artifacts"
-);
-
 impl Artipacked {
     /// Determines if an `actions/checkout` usage is version 6 or higher.
     ///
     /// This takes two different paths:
     /// 1. If the ref is a symbolic ref (tag/branch), we use it for a direct version comparison.
-    /// 2. If the ref is a commit SHA *and* we have a GitHub client, we match the commit
+    /// 2. If the ref is a commit SHA *and* we have a Git client, we match the commit
     ///    to its longest tag. We then use that tag for the version comparison.
     ///
     /// If we can't determine the version (e.g., commit SHA without client),
@@ -44,21 +38,21 @@ impl Artipacked {
         &self,
         uses: &RepositoryUses,
     ) -> Result<Option<bool>, ClientError> {
-        let version = if !uses.ref_is_commit() {
-            uses.git_ref().to_string()
-        } else {
-            match self.client {
-                Some(ref client) => {
-                    let tag = client
-                        .longest_tag_for_commit(&uses.into(), uses.subpath(), uses.git_ref())
-                        .await?;
+        let repo = RepoRef::from(uses);
 
-                    match tag {
-                        Some(tag) => tag.name,
-                        None => return Ok(None),
-                    }
-                }
-                None => return Ok(None),
+        let version = match repo.rev() {
+            Rev::Ref(r#ref) => Cow::Borrowed(r#ref),
+            Rev::Oid(oid) => {
+                let Some(client) = &self.client else {
+                    return Ok(None);
+                };
+                let Some(tag) = client
+                    .longest_tag_for_oid(uses.slug(), uses.subpath(), oid)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                Cow::Owned(tag)
             }
         };
 
@@ -110,7 +104,8 @@ impl Artipacked {
                 continue;
             };
 
-            if uses.matches("actions/checkout") {
+            let repo_ref = RepoRef::from(uses);
+            if repo_ref.matches("actions/checkout") {
                 let with = match with {
                     LoE::Literal(with) => with,
                     LoE::Expr(_) => {
@@ -140,7 +135,7 @@ impl Artipacked {
                     }
                     _ => vulnerable_checkouts.push((step, Persona::default(), is_v6_or_higher)),
                 }
-            } else if uses.matches("actions/upload-artifact") {
+            } else if repo_ref.matches("actions/upload-artifact") {
                 let LoE::Literal(with) = with else {
                     continue;
                 };
@@ -257,13 +252,19 @@ impl Artipacked {
     }
 }
 
+audit_meta!(
+    Artipacked,
+    "artipacked",
+    "credential persistence through GitHub Actions artifacts"
+);
+
 #[async_trait::async_trait]
 impl Audit for Artipacked {
     fn new(state: &AuditState) -> Result<Self, AuditLoadError> {
         let client = if state.no_online_audits {
             None
         } else {
-            state.gh_client.clone()
+            state.git_client.clone()
         };
 
         Ok(Self { client })
@@ -346,13 +347,13 @@ mod tests {
             Some(false)
         );
 
-        // Test commit SHA (should return None when offline)
-        let commit_sha =
+        // Test commit OID (should return None when offline)
+        let commit_oid =
             RepositoryUses::parse("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683")
                 .unwrap();
         assert_eq!(
             artipacked
-                .is_checkout_v6_or_higher(&commit_sha)
+                .is_checkout_v6_or_higher(&commit_oid)
                 .await
                 .unwrap(),
             None
@@ -369,14 +370,17 @@ mod tests {
     #[cfg(feature = "online-tests")]
     #[tokio::test]
     async fn test_is_checkout_v6_or_higher_online() {
-        use crate::github;
+        use crate::{cli::GitHubToken, http::Credential};
 
+        let token = GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap();
         let artipacked = Artipacked {
             client: Some(
                 Client::new(
-                    &github::GitHubHost::default(),
-                    &github::GitHubToken::new(&std::env::var("GH_TOKEN").unwrap()).unwrap(),
-                    "/tmp".into(),
+                    "https://github.com".into(),
+                    Credential::Basic {
+                        username: "x-access-token".into(),
+                        password: token.as_str().to_owned(),
+                    },
                 )
                 .unwrap(),
             ),

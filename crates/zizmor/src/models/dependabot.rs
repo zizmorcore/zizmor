@@ -29,36 +29,6 @@ pub(crate) struct Dependabot {
     inner: dependabot::v2::Dependabot,
 }
 
-impl<'de> Validatable<'de> for Dependabot {
-    type Target = dependabot::v2::Dependabot;
-
-    type Skeleton = yaml_serde::Mapping;
-
-    fn validator() -> &'static jsonschema::Validator {
-        &DEPENDABOT_VALIDATOR
-    }
-}
-
-impl<'a> AsDocument<'a, 'a> for Dependabot {
-    fn as_document(&'a self) -> &'a yamlpath::Document {
-        &self.document
-    }
-}
-
-impl std::ops::Deref for Dependabot {
-    type Target = dependabot::v2::Dependabot;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl std::fmt::Debug for Dependabot {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{key}", key = self.key)
-    }
-}
-
 impl Dependabot {
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
         let inner = Self::validate(&contents)?;
@@ -98,6 +68,36 @@ impl Dependabot {
 
     pub(crate) fn updates(&self) -> Updates<'_> {
         Updates::new(self)
+    }
+}
+
+impl<'de> Validatable<'de> for Dependabot {
+    type Target = dependabot::v2::Dependabot;
+
+    type Skeleton = yaml_serde::Mapping;
+
+    fn validator() -> &'static jsonschema::Validator {
+        &DEPENDABOT_VALIDATOR
+    }
+}
+
+impl<'a> AsDocument<'a, 'a> for Dependabot {
+    fn as_document(&'a self) -> &'a yamlpath::Document {
+        &self.document
+    }
+}
+
+impl std::ops::Deref for Dependabot {
+    type Target = dependabot::v2::Dependabot;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::fmt::Debug for Dependabot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{key}", key = self.key)
     }
 }
 

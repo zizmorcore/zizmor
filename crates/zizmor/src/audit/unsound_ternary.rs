@@ -17,62 +17,6 @@ use super::{Audit, AuditInput, AuditLoadError, AuditState, audit_meta};
 
 pub(crate) struct UnsoundTernary;
 
-audit_meta!(
-    UnsoundTernary,
-    "unsound-ternary",
-    "unsound pseudo-ternary expression"
-);
-
-#[async_trait::async_trait]
-impl Audit for UnsoundTernary {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_raw<'doc>(
-        &self,
-        input: &'doc AuditInput,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<super::Finding<'doc>>, AuditError> {
-        let mut findings = vec![];
-
-        if !input.supports_gha_template_syntax() {
-            return Ok(findings);
-        }
-
-        for (expr, expr_span) in parse_fenced_expressions_from_routable(input) {
-            let Ok(parsed) = Expr::parse(expr.as_bare()) else {
-                tracing::warn!("couldn't parse expression: {expr}", expr = expr.as_bare());
-                continue;
-            };
-
-            for true_value in Self::unsound_true_values(&parsed) {
-                let after = expr_span.start + true_value.origin.span.start;
-                let subfeature = Subfeature::new(after, true_value.origin.raw);
-
-                findings.push(
-                    Self::finding()
-                        .confidence(Confidence::High)
-                        .severity(Severity::Low)
-                        .add_raw_location(Location::new(
-                            input
-                                .location()
-                                .annotated("pseudo-ternary has falsy true value")
-                                .primary(),
-                            Feature::from_subfeature(&subfeature, input),
-                        ))
-                        .build(input)?,
-                );
-            }
-        }
-
-        Ok(findings)
-    }
-}
-
 impl UnsoundTernary {
     fn unsound_true_values<'src>(expr: &'src SpannedExpr<'src>) -> Vec<&'src SpannedExpr<'src>> {
         if expr.consteval().is_some() {
@@ -147,6 +91,62 @@ impl UnsoundTernary {
     fn is_falsy(expr: &SpannedExpr) -> bool {
         expr.consteval()
             .is_some_and(|evaluation| !evaluation.as_boolean())
+    }
+}
+
+audit_meta!(
+    UnsoundTernary,
+    "unsound-ternary",
+    "unsound pseudo-ternary expression"
+);
+
+#[async_trait::async_trait]
+impl Audit for UnsoundTernary {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_raw<'doc>(
+        &self,
+        input: &'doc AuditInput,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<super::Finding<'doc>>, AuditError> {
+        let mut findings = vec![];
+
+        if !input.supports_gha_template_syntax() {
+            return Ok(findings);
+        }
+
+        for (expr, expr_span) in parse_fenced_expressions_from_routable(input) {
+            let Ok(parsed) = Expr::parse(expr.as_bare()) else {
+                tracing::warn!("couldn't parse expression: {expr}", expr = expr.as_bare());
+                continue;
+            };
+
+            for true_value in Self::unsound_true_values(&parsed) {
+                let after = expr_span.start + true_value.origin.span.start;
+                let subfeature = Subfeature::new(after, true_value.origin.raw);
+
+                findings.push(
+                    Self::finding()
+                        .confidence(Confidence::High)
+                        .severity(Severity::Low)
+                        .add_raw_location(Location::new(
+                            input
+                                .location()
+                                .annotated("pseudo-ternary has falsy true value")
+                                .primary(),
+                            Feature::from_subfeature(&subfeature, input),
+                        ))
+                        .build(input)?,
+                );
+            }
+        }
+
+        Ok(findings)
     }
 }
 

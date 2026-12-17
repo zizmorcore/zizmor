@@ -24,12 +24,6 @@ static ARCHIVED_REPOS_FST: LazyLock<Set<&[u8]>> = LazyLock::new(|| {
 
 pub(crate) struct ArchivedUses;
 
-audit_meta!(
-    ArchivedUses,
-    "archived-uses",
-    "action or reusable workflow from archived repository"
-);
-
 impl ArchivedUses {
     pub(crate) fn uses_is_archived<'doc>(
         repo_ref: impl Into<RepoRef<'doc>>,
@@ -53,6 +47,12 @@ impl ArchivedUses {
         })
     }
 }
+
+audit_meta!(
+    ArchivedUses,
+    "archived-uses",
+    "action or reusable workflow from archived repository"
+);
 
 #[async_trait::async_trait]
 impl Audit for ArchivedUses {

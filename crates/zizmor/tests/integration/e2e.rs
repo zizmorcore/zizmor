@@ -479,11 +479,11 @@ fn issue_1065() -> Result<()> {
        |
        = note: audit confidence → Medium
 
-    error[unpinned-uses]: unpinned action reference
+    error[unpinned-uses]: unpinned repository reference
       --> @@INPUT@@:17:15
        |
     17 |         uses: thollander/actions-comment-pull-request@v3
-       |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ action is not pinned to a hash (required by blanket policy)
+       |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ is not pinned to a hash (required by blanket policy)
        |
        = note: audit confidence → High
 
@@ -603,7 +603,7 @@ fn issue_1286() -> Result<()> {
 
     Caused by:
         0: error in 'ref-confusion' audit
-        1: couldn't list branches for woodruffw-experiments/this-does-not-exist
+        1: couldn't retrieve capabilities for woodruffw-experiments/this-does-not-exist
         2: can't access woodruffw-experiments/this-does-not-exist: missing or you have no access
     ",
     );
@@ -636,9 +636,7 @@ fn issue_1300() -> Result<()> {
      = help: ensure that @@INPUT@@ exists and you have access to it
 
     Caused by:
-        0: input @@INPUT@@ doesn't contain any workflows
-        1: request error while accessing GitHub API
-        2: HTTP status client error (404 Not Found) for url (https://api.github.com/repos/@@INPUT@@/contents/.github/workflows?ref=HEAD)
+        input @@INPUT@@ doesn't contain any workflows
     "
     );
 
@@ -705,7 +703,7 @@ fn issue_1745() -> Result<()> {
             .run()?,
         @"
     ::warning file=.github/workflows/test.yml,line=10,title=artipacked::test.yml:10: credential persistence through GitHub Actions artifacts: does not set persist-credentials: false
-    ::error file=.github/workflows/test.yml,line=10,title=unpinned-uses::test.yml:10: unpinned action reference: action is not pinned to a hash (required by blanket policy)
+    ::error file=.github/workflows/test.yml,line=10,title=unpinned-uses::test.yml:10: unpinned repository reference: is not pinned to a hash (required by blanket policy)
     "
     );
 
@@ -720,7 +718,7 @@ fn issue_1745() -> Result<()> {
             .run()?,
         @"
     ::warning file=.github/workflows/test.yml,line=10,title=artipacked::test.yml:10: credential persistence through GitHub Actions artifacts: does not set persist-credentials: false
-    ::error file=.github/workflows/test.yml,line=10,title=unpinned-uses::test.yml:10: unpinned action reference: action is not pinned to a hash (required by blanket policy)
+    ::error file=.github/workflows/test.yml,line=10,title=unpinned-uses::test.yml:10: unpinned repository reference: is not pinned to a hash (required by blanket policy)
     "
     );
 
@@ -734,7 +732,7 @@ fn issue_1745() -> Result<()> {
             .run()?,
         @"
     ::warning file=.github/workflows/test.yml,line=10,title=artipacked::test.yml:10: credential persistence through GitHub Actions artifacts: does not set persist-credentials: false
-    ::error file=.github/workflows/test.yml,line=10,title=unpinned-uses::test.yml:10: unpinned action reference: action is not pinned to a hash (required by blanket policy)
+    ::error file=.github/workflows/test.yml,line=10,title=unpinned-uses::test.yml:10: unpinned repository reference: is not pinned to a hash (required by blanket policy)
     "
     );
 

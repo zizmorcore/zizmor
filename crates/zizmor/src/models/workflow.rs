@@ -54,90 +54,6 @@ pub(crate) struct Workflow {
     inner: workflow::Workflow,
 }
 
-impl<'de> Validatable<'de> for Workflow {
-    type Target = workflow::Workflow;
-
-    type Skeleton = yaml_serde::Mapping;
-
-    fn validator() -> &'static jsonschema::Validator {
-        &WORKFLOW_VALIDATOR
-    }
-}
-
-impl<'a> AsDocument<'a, 'a> for Workflow {
-    fn as_document(&'a self) -> &'a yamlpath::Document {
-        &self.document
-    }
-}
-
-impl std::fmt::Debug for Workflow {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{key}", key = self.key)
-    }
-}
-
-impl std::ops::Deref for Workflow {
-    type Target = workflow::Workflow;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl HasInputs for workflow::event::WorkflowCall {
-    fn get_input(&self, name: &str) -> Option<Capability> {
-        let input = self.inputs.get(name)?;
-
-        Some(match input.r#type {
-            workflow::event::WorkflowCallInputType::Boolean => Capability::Fixed,
-            workflow::event::WorkflowCallInputType::Number => Capability::Fixed,
-            workflow::event::WorkflowCallInputType::String => Capability::Arbitrary,
-        })
-    }
-}
-
-impl HasInputs for workflow::event::WorkflowDispatch {
-    fn get_input(&self, name: &str) -> Option<Capability> {
-        let input = self.inputs.get(name)?;
-
-        Some(match input.r#type {
-            workflow::event::WorkflowDispatchInputType::Boolean => Capability::Fixed,
-            workflow::event::WorkflowDispatchInputType::Choice => Capability::Fixed,
-            workflow::event::WorkflowDispatchInputType::Environment => Capability::Fixed,
-            workflow::event::WorkflowDispatchInputType::Number => Capability::Fixed,
-            workflow::event::WorkflowDispatchInputType::String => Capability::Arbitrary,
-        })
-    }
-}
-
-impl HasInputs for Workflow {
-    fn get_input(&self, name: &str) -> Option<Capability> {
-        let events = &self.on.events;
-
-        let wc_cap = {
-            if let OptionalBody::Body(wc) = &events.workflow_call {
-                wc.get_input(name)
-            } else {
-                None
-            }
-        };
-
-        let wd_cap = {
-            if let OptionalBody::Body(wd) = &events.workflow_dispatch {
-                wd.get_input(name)
-            } else {
-                None
-            }
-        };
-
-        match (wc_cap, wd_cap) {
-            (Some(cap1), Some(cap2)) => Some(cap1.unify(cap2)),
-            (Some(single), None) | (None, Some(single)) => Some(single),
-            (None, None) => None,
-        }
-    }
-}
-
 impl Workflow {
     /// Load a workflow from a buffer, with an assigned name.
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
@@ -251,6 +167,90 @@ impl Workflow {
             feature_kind: SymbolicFeature::Normal,
             kind: Default::default(),
         }
+    }
+}
+
+impl<'de> Validatable<'de> for Workflow {
+    type Target = workflow::Workflow;
+
+    type Skeleton = yaml_serde::Mapping;
+
+    fn validator() -> &'static jsonschema::Validator {
+        &WORKFLOW_VALIDATOR
+    }
+}
+
+impl<'a> AsDocument<'a, 'a> for Workflow {
+    fn as_document(&'a self) -> &'a yamlpath::Document {
+        &self.document
+    }
+}
+
+impl std::fmt::Debug for Workflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{key}", key = self.key)
+    }
+}
+
+impl std::ops::Deref for Workflow {
+    type Target = workflow::Workflow;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl HasInputs for Workflow {
+    fn get_input(&self, name: &str) -> Option<Capability> {
+        let events = &self.on.events;
+
+        let wc_cap = {
+            if let OptionalBody::Body(wc) = &events.workflow_call {
+                wc.get_input(name)
+            } else {
+                None
+            }
+        };
+
+        let wd_cap = {
+            if let OptionalBody::Body(wd) = &events.workflow_dispatch {
+                wd.get_input(name)
+            } else {
+                None
+            }
+        };
+
+        match (wc_cap, wd_cap) {
+            (Some(cap1), Some(cap2)) => Some(cap1.unify(cap2)),
+            (Some(single), None) | (None, Some(single)) => Some(single),
+            (None, None) => None,
+        }
+    }
+}
+
+impl HasInputs for workflow::event::WorkflowCall {
+    fn get_input(&self, name: &str) -> Option<Capability> {
+        let input = self.inputs.get(name)?;
+
+        Some(match input.r#type {
+            workflow::event::WorkflowCallInputType::Boolean => Capability::Fixed,
+            workflow::event::WorkflowCallInputType::Number => Capability::Fixed,
+            workflow::event::WorkflowCallInputType::String => Capability::Arbitrary,
+        })
+    }
+}
+
+impl HasInputs for workflow::event::WorkflowDispatch {
+    fn get_input(&self, name: &str) -> Option<Capability> {
+        let input = self.inputs.get(name)?;
+
+        Some(match input.r#type {
+            workflow::event::WorkflowDispatchInputType::Boolean => Capability::Fixed,
+            workflow::event::WorkflowDispatchInputType::Choice => Capability::Fixed,
+            workflow::event::WorkflowDispatchInputType::Environment => Capability::Fixed,
+            workflow::event::WorkflowDispatchInputType::Number => Capability::Fixed,
+            workflow::event::WorkflowDispatchInputType::String => Capability::Arbitrary,
+        })
     }
 }
 
@@ -473,8 +473,8 @@ impl<'doc, T: JobCommon<'doc>> Locatable<'doc> for T {
                 .location()
                 .annotated("this job")
                 .with_keys(["jobs".into(), self.id().into()])
-                .key_only()
         }
+        .key_only()
     }
 }
 
@@ -554,106 +554,6 @@ pub(crate) struct Step<'doc> {
     inner: StepInner<'doc>,
     /// The parent [`Job`].
     pub(crate) parent: NormalJob<'doc>,
-}
-
-impl<'doc> std::ops::Deref for Step<'doc> {
-    type Target = StepInner<'doc>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl<'doc> AsRef<InputKey> for Step<'doc> {
-    fn as_ref(&self) -> &InputKey {
-        &self.parent.parent.key
-    }
-}
-
-impl<'doc> Locatable<'doc> for Step<'doc> {
-    /// This step's [`SymbolicLocation`].
-    fn location(&self) -> SymbolicLocation<'doc> {
-        if let Some(parallel_index) = self.parallel_index {
-            self.job().location().with_keys([
-                "steps".into(),
-                self.steps_index.into(),
-                "parallel".into(),
-                parallel_index.into(),
-            ])
-        } else {
-            self.job()
-                .location()
-                .with_keys(["steps".into(), self.steps_index.into()])
-        }
-        .annotated("this step")
-    }
-
-    fn location_with_grip(&self) -> SymbolicLocation<'doc> {
-        if self.name().is_some() {
-            self.location().with_keys(["name".into()])
-        } else if self.id().is_some() {
-            self.location().with_keys(["id".into()])
-        } else {
-            self.location()
-        }
-    }
-}
-
-impl HasInputs for Step<'_> {
-    fn get_input(&self, name: &str) -> Option<Capability> {
-        self.workflow().get_input(name)
-    }
-}
-
-impl<'doc> StepCommon<'doc> for Step<'doc> {
-    fn ord(&self) -> impl Ord {
-        // Observe that the ordering of steps takes their parallel nesting
-        // into account, if present.
-        (self.steps_index, self.parallel_index)
-    }
-
-    fn env_is_static(&self, ctx: &context::Context) -> bool {
-        utils::env_is_static(ctx, &[self.env(), &self.job().env, &self.workflow().env])
-    }
-
-    fn uses(&self) -> Option<&'doc common::Uses> {
-        let StepInner::Uses(job::UsesStep { uses, .. }) = &self.inner else {
-            return None;
-        };
-
-        Some(uses)
-    }
-
-    fn matrix(&self) -> Option<Matrix<'doc>> {
-        self.job().matrix()
-    }
-
-    fn body(&self) -> Option<StepBodyCommon<'doc>> {
-        match &self.inner {
-            StepInner::Uses(job::UsesStep { uses, with, .. }) => {
-                Some(StepBodyCommon::Uses { uses, with })
-            }
-            StepInner::Run(job::RunStep {
-                run,
-                working_directory,
-                shell,
-                ..
-            }) => Some(StepBodyCommon::Run {
-                run,
-                _working_directory: working_directory.as_deref(),
-                _shell: shell.as_ref(),
-            }),
-        }
-    }
-
-    fn document(&self) -> &'doc yamlpath::Document {
-        self.workflow().as_document()
-    }
-
-    fn shell(&self) -> Option<(&str, SymbolicLocation<'doc>)> {
-        // For workflow steps, we can use the existing shell() method
-        self.shell()
-    }
 }
 
 impl<'doc> Step<'doc> {
@@ -775,6 +675,110 @@ impl<'doc> Step<'doc> {
                 )
             })
         })
+    }
+}
+
+impl<'doc> std::ops::Deref for Step<'doc> {
+    type Target = StepInner<'doc>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl<'doc> AsRef<InputKey> for Step<'doc> {
+    fn as_ref(&self) -> &InputKey {
+        &self.parent.parent.key
+    }
+}
+
+impl<'doc> Locatable<'doc> for Step<'doc> {
+    /// This step's [`SymbolicLocation`].
+    fn location(&self) -> SymbolicLocation<'doc> {
+        if let Some(parallel_index) = self.parallel_index {
+            self.job().location().with_keys([
+                "steps".into(),
+                self.steps_index.into(),
+                "parallel".into(),
+                parallel_index.into(),
+            ])
+        } else {
+            self.job()
+                .location()
+                .with_keys(["steps".into(), self.steps_index.into()])
+        }
+        .annotated("this step")
+    }
+
+    fn location_with_grip(&self) -> SymbolicLocation<'doc> {
+        if self.name().is_some() {
+            self.location().with_keys(["name".into()])
+        } else if self.id().is_some() {
+            self.location().with_keys(["id".into()])
+        } else {
+            match self.inner {
+                StepInner::Uses(_) => self.location().with_keys(["uses".into()]),
+                StepInner::Run(_) => self.location().with_keys(["run".into()]),
+            }
+        }
+        .key_only()
+    }
+}
+
+impl HasInputs for Step<'_> {
+    fn get_input(&self, name: &str) -> Option<Capability> {
+        self.workflow().get_input(name)
+    }
+}
+
+impl<'doc> StepCommon<'doc> for Step<'doc> {
+    fn ord(&self) -> impl Ord {
+        // Observe that the ordering of steps takes their parallel nesting
+        // into account, if present.
+        (self.steps_index, self.parallel_index)
+    }
+
+    fn env_is_static(&self, ctx: &context::Context) -> bool {
+        utils::env_is_static(ctx, &[self.env(), &self.job().env, &self.workflow().env])
+    }
+
+    fn uses(&self) -> Option<&'doc common::Uses> {
+        let StepInner::Uses(job::UsesStep { uses, .. }) = &self.inner else {
+            return None;
+        };
+
+        Some(uses)
+    }
+
+    fn matrix(&self) -> Option<Matrix<'doc>> {
+        self.job().matrix()
+    }
+
+    fn body(&self) -> Option<StepBodyCommon<'doc>> {
+        match &self.inner {
+            StepInner::Uses(job::UsesStep { uses, with, .. }) => {
+                Some(StepBodyCommon::Uses { uses, with })
+            }
+            StepInner::Run(job::RunStep {
+                run,
+                working_directory,
+                shell,
+                ..
+            }) => Some(StepBodyCommon::Run {
+                run,
+                _working_directory: working_directory.as_deref(),
+                _shell: shell.as_ref(),
+            }),
+        }
+    }
+
+    fn document(&self) -> &'doc yamlpath::Document {
+        self.workflow().as_document()
+    }
+
+    fn shell(&self) -> Option<(&str, SymbolicLocation<'doc>)> {
+        // For workflow steps, we can use the existing shell() method
+        self.shell()
     }
 }
 

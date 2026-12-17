@@ -44,43 +44,6 @@ pub(crate) struct Action {
     inner: action::Action,
 }
 
-impl<'de> Validatable<'de> for Action {
-    type Target = action::Action;
-
-    type Skeleton = yaml_serde::Mapping;
-
-    fn validator() -> &'static jsonschema::Validator {
-        &ACTION_VALIDATOR
-    }
-}
-
-impl<'a> AsDocument<'a, 'a> for Action {
-    fn as_document(&'a self) -> &'a yamlpath::Document {
-        &self.document
-    }
-}
-
-impl std::ops::Deref for Action {
-    type Target = action::Action;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl std::fmt::Debug for Action {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{key}", key = self.key)
-    }
-}
-
-impl HasInputs for Action {
-    fn get_input(&self, name: &str) -> Option<Capability> {
-        // Action inputs are always arbitrary strings.
-        self.inputs.get(name).map(|_| Capability::Arbitrary)
-    }
-}
-
 impl Action {
     /// Load an action from a buffer, with an assigned name.
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
@@ -145,6 +108,43 @@ impl Action {
             .into_iter()
             .flatten()
             .filter_map(|step| step.r#if.as_ref().map(|cond| (cond, step.location())))
+    }
+}
+
+impl<'de> Validatable<'de> for Action {
+    type Target = action::Action;
+
+    type Skeleton = yaml_serde::Mapping;
+
+    fn validator() -> &'static jsonschema::Validator {
+        &ACTION_VALIDATOR
+    }
+}
+
+impl<'a> AsDocument<'a, 'a> for Action {
+    fn as_document(&'a self) -> &'a yamlpath::Document {
+        &self.document
+    }
+}
+
+impl std::ops::Deref for Action {
+    type Target = action::Action;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::fmt::Debug for Action {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{key}", key = self.key)
+    }
+}
+
+impl HasInputs for Action {
+    fn get_input(&self, name: &str) -> Option<Capability> {
+        // Action inputs are always arbitrary strings.
+        self.inputs.get(name).map(|_| Capability::Arbitrary)
     }
 }
 
@@ -227,6 +227,21 @@ pub(crate) struct CompositeStep<'a> {
     pub(crate) parent: &'a Action,
 }
 
+impl<'a> CompositeStep<'a> {
+    pub(crate) fn new(index: usize, inner: &'a action::Step, parent: &'a Action) -> Self {
+        Self {
+            index,
+            inner,
+            parent,
+        }
+    }
+
+    /// Returns this composite step's parent [`Action`].
+    pub(crate) fn action(&self) -> &'a Action {
+        self.parent
+    }
+}
+
 impl<'a> std::ops::Deref for CompositeStep<'a> {
     type Target = &'a action::Step;
 
@@ -250,8 +265,12 @@ impl<'doc> Locatable<'doc> for CompositeStep<'doc> {
         } else if self.inner.id.is_some() {
             self.location().with_keys(["id".into()])
         } else {
-            self.location()
+            match self.inner.body {
+                action::StepBody::Uses { .. } => self.location().with_keys(["uses".into()]),
+                action::StepBody::Run { .. } => self.location().with_keys(["run".into()]),
+            }
         }
+        .key_only()
     }
 }
 
@@ -317,20 +336,5 @@ impl<'doc> StepCommon<'doc> for CompositeStep<'doc> {
         } else {
             None
         }
-    }
-}
-
-impl<'a> CompositeStep<'a> {
-    pub(crate) fn new(index: usize, inner: &'a action::Step, parent: &'a Action) -> Self {
-        Self {
-            index,
-            inner,
-            parent,
-        }
-    }
-
-    /// Returns this composite step's parent [`Action`].
-    pub(crate) fn action(&self) -> &'a Action {
-        self.parent
     }
 }

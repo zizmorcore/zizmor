@@ -80,6 +80,26 @@ cargo fmt
 cargo clippy --fix
 ```
 
+In addition to clippy and rustfmt, there are some rough conventions we
+try to follow in our Rust code that can't easily be enforced (yet):
+
+- We prefer a "bottom-up" module organization, meaning that a module's
+  code should be defined in roughly the following order:
+
+    1. Imports
+    1. `const` and `static` definitions
+    1. Type definitions (`struct`, `enum`, `type`, `trait`)
+    1. Helper functions and inherent implementations (`impl T`)
+    1. Trait implementations (`impl Trait for T`)
+    1. Module-level tests (`#[cfg(test)] mod tests`)
+
+    When a module defines multiple types, we prefer to group
+    each type's inherent and trait implementations together
+    with its definition.
+
+- In audit implementations, we put `audit_meta!` and `impl Audit`
+  at the bottom of each audit's module (before any tests).
+
 ## Testing
 
 `zizmor` has both unit and integration tests, and uses `cargo test` to
@@ -194,35 +214,41 @@ See [insta's documentation] for more details.
 
 ## Benchmarking
 
-`zizmor` currently uses [pytest-codspeed](https://github.com/CodSpeedHQ/pytest-codspeed)
-for command-line benchmarking.
+`bench/run.py` compares two release binaries with
+[Hyperfine](https://github.com/sharkdp/hyperfine).
 
-Benchmarks are stored in the top-level `bench/` directory, and can be
-run locally with:
+Add the `run-benchmarks` label to a PR to build and benchmark its base and head
+commits. New commits trigger another run while the label is present. The workflow
+publishes a results table in the job summary and uploads the raw JSON as an
+artifact. For PRs from branches in the same repository, each successful run also
+posts the table as a PR comment.
+
+To run the suite locally, build each revision with
+`cargo build --release --locked -p zizmor` in its own checkout and provide
+the two binaries. The online benchmarks require a GitHub token.
 
 ```bash
-# run all offline benchmarks
-cargo build --release
-make bench
+GH_TOKEN="$(gh auth token)" \
+  ZIZMOR_BASE=/path/to/base/target/release/zizmor \
+  ZIZMOR_HEAD=/path/to/head/target/release/zizmor \
+  make bench
 ```
 
-We currently run offline benchmarks in the CI and report their results
-to [CodSpeed](https://codspeed.io). See
-[our project page](https://codspeed.io/zizmorcore/zizmor)
-on CodSpeed for results and trends.
+The suite writes one JSON file per workload to `target/bench/`. Generate a
+Markdown table with `uv run support/bench-report.py target/bench/*.json`.
 
-There are also online benchmarks, but these don't get run automatically.
-To run them, you can set `GH_TOKEN`:
+Run a single workload with `--only`.
 
 ```bash
-GH_TOKEN=$(gh auth token) make bench
+GH_TOKEN="$(gh auth token)" \
+  ZIZMOR_BASE=/path/to/base/target/release/zizmor \
+  ZIZMOR_HEAD=/path/to/head/target/release/zizmor \
+  uv run --locked --script bench/run.py --only online-gha-hazmat-da3c3cd
 ```
 
 ### Adding new benchmarks
 
-Benchmarks are currently written as pytest functions.
-
-Take a look at `bench/test_*.py` for existing benchmarks.
+Add the workload to `WORKLOADS` in `bench/run.py`.
 
 ## Building the website
 

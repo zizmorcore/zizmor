@@ -140,28 +140,29 @@ fn test_cargo_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:13:14
        |
+    12 |       - name: vulnerable-1
+       |         ---- this step
     13 |         run: cargo publish
-       |         ---  ^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:18:14
        |
+    17 |       - name: vulnerable-2
+       |         ---- this step
     18 |         run: cargo +nightly publish
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:25:11
        |
+    23 |         - name: vulnerable-3
+       |           ---- this step
     24 |           run: |
-       |           --- this step
     25 | /           cargo \
     26 | |             publish \
     27 | |             --allow-dirty \
@@ -173,28 +174,29 @@ fn test_cargo_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:50:14
        |
+    49 |       - name: vulnerable-1
+       |         ---- this step
     50 |         run: cargo publish
-       |         ---  ^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:55:14
        |
+    54 |       - name: vulnerable-2
+       |         ---- this step
     55 |         run: cargo +nightly publish
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:62:11
        |
+    60 |         - name: vulnerable-3
+       |           ---- this step
     61 |           run: |
-       |           --- this step
     62 | /           cargo `
     63 | |             publish `
     64 | |             --allow-dirty `
@@ -231,10 +233,10 @@ fn test_npm_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:21:14
        |
+    20 |       - name: vulnerable-1-publish
+       |         ---- this step
     21 |         run: npm publish
-       |         ---  ^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
@@ -252,39 +254,39 @@ fn test_npm_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:33:14
        |
+    32 |       - name: vulnerable-2-publish
+       |         ---- this step
     33 |         run: npm publish
-       |         ---  ^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:44:14
        |
+    43 |       - name: vulnerable-3
+       |         ---- this step
     44 |         run: npm publish
-       |         ---  ^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:50:14
        |
+    49 |       - name: vulnerable-4
+       |         ---- this step
     50 |         run: npm publish --access public
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:58:11
        |
-    56 |         run: |
-       |         --- this step
-    57 |           npm config set registry https://registry.npmjs.org
+    55 |       - name: vulnerable-5
+       |         ---- this step
+    ...
     58 |           npm publish --access public
        |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
@@ -293,40 +295,40 @@ fn test_npm_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:64:14
        |
+    63 |       - name: vulnerable-6
+       |         ---- this step
     64 |         run: yarn npm publish
-       |         ---  ^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:70:14
        |
+    69 |       - name: vulnerable-7
+       |         ---- this step
     70 |         run: yarn npm publish --access public
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:76:14
        |
+    75 |       - name: vulnerable-8
+       |         ---- this step
     76 |         run: pnpm publish
-       |         ---  ^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:82:14
        |
+    81 |       - name: vulnerable-9
+       |         ---- this step
     82 |         run: pnpm publish --access public
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
@@ -373,30 +375,30 @@ fn test_nuget_push() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:12:14
        |
+    11 |       - name: vulnerable-1
+       |         ---- this step
     12 |         run: nuget push foo.nupkg
-       |         ---  ^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:15:14
        |
+    14 |       - name: vulnerable-2
+       |         ---- this step
     15 |         run: nuget.exe push foo.nupkg
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:18:14
        |
+    17 |       - name: vulnerable-3
+       |         ---- this step
     18 |         run: dotnet nuget push foo.nupkg
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
@@ -417,28 +419,29 @@ fn test_gem_push() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:12:14
        |
+    11 |       - name: vulnerable-1
+       |         ---- this step
     12 |         run: gem push foo-0.1.0.gem
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:15:14
        |
+    14 |       - name: vulnerable-2
+       |         ---- this step
     15 |         run: bundle exec gem push foo-0.1.0.gem
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:20:11
        |
+    18 |         - name: vulnerable-3
+       |           ---- this step
     19 |           run: |
-       |           --- this step
     20 | /           gem \
     21 | |             push \
     22 | |             foo-0.1.0.gem
@@ -463,28 +466,29 @@ fn test_twine_upload() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:12:14
        |
+    11 |       - name: vulnerable-1
+       |         ---- this step
     12 |         run: twine upload dist/*
-       |         ---  ^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:15:14
        |
+    14 |       - name: vulnerable-2
+       |         ---- this step
     15 |         run: python -m twine upload dist/*
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:19:11
        |
+    17 |         - name: vulnerable-3
+       |           ---- this step
     18 |           run: |
-       |           --- this step
     19 | /           python3.10 -m \
     20 | |             twine \
     21 | |             upload \
@@ -496,8 +500,9 @@ fn test_twine_upload() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:26:11
        |
+    24 |       - name: vulnerable-4
+       |         ---- this step
     25 |         run: |
-       |         --- this step
     26 |           pipx run twine==6.1.0 upload dist/*
        |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
@@ -520,28 +525,29 @@ fn test_bun_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:12:14
        |
+    11 |       - name: vulnerable-1
+       |         ---- this step
     12 |         run: bun publish
-       |         ---  ^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:15:14
        |
+    14 |       - name: vulnerable-2
+       |         ---- this step
     15 |         run: bun publish --access public
-       |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:20:11
        |
+    18 |         - name: vulnerable-3
+       |           ---- this step
     19 |           run: |
-       |           --- this step
     20 | /           bun \
     21 | |             publish \
     22 | |             --access \
@@ -553,10 +559,10 @@ fn test_bun_publish() -> Result<()> {
     info[use-trusted-publishing]: prefer trusted publishing for authentication
       --> @@INPUT@@:27:14
        |
+    26 |       - name: vulnerable-4
+       |         ---- this step
     27 |         run: bunx npm publish
-       |         ---  ^^^^^^^^^^^^^^^^ this command
-       |         |
-       |         this step
+       |              ^^^^^^^^^^^^^^^^ this command
        |
        = note: audit confidence → High
 

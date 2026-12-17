@@ -14,17 +14,6 @@ use crate::finding;
 // As those change, this module will gain "frozen" copies with converters.
 
 #[derive(serde::Serialize)]
-struct V1Finding<'a> {
-    ident: &'a str,
-    desc: &'a str,
-    url: &'a str,
-    determinations: finding::Determinations,
-    locations: &'a [finding::location::Location<'a>],
-    ignored: bool,
-    fixes: Vec<V1Fix<'a>>,
-}
-
-#[derive(serde::Serialize)]
 struct V1Fix<'a> {
     title: &'a str,
     key: &'a crate::InputKey,
@@ -39,6 +28,17 @@ impl<'a> From<&'a finding::Fix<'a>> for V1Fix<'a> {
             disposition: fix.disposition,
         }
     }
+}
+
+#[derive(serde::Serialize)]
+struct V1Finding<'a> {
+    ident: &'a str,
+    desc: &'a str,
+    url: &'a str,
+    determinations: finding::Determinations,
+    locations: &'a [finding::location::Location<'a>],
+    ignored: bool,
+    fixes: Vec<V1Fix<'a>>,
 }
 
 impl<'a> From<&'a finding::Finding<'a>> for V1Finding<'a> {

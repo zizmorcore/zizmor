@@ -1,6 +1,6 @@
 on: push
 
-name: unsafe-checkout
+name: dangerous-checkout
 
 permissions: {}
 
@@ -9,8 +9,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unsafe-checkout:
-    name: unsafe-checkout
+  dangerous-checkout:
+    name: dangerous-checkout
     runs-on: ubuntu-latest
     steps:
       - name: direct

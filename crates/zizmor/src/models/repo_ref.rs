@@ -2,10 +2,14 @@
 //! repository, potentially qualified in various ways.
 
 use github_actions_models::common::RepositoryUses;
-use pre_commit_models::config::RemoteRepo;
+use pre_commit_models::config::{RemoteRepo, Scp};
 use url::Url;
 
-use crate::{models::uses::RepositoryUsesPattern, utils::once::warn_once};
+use crate::{
+    git::types::{OidRef, Rev},
+    models::uses::RepositoryUsesPattern,
+    utils::once::warn_once,
+};
 
 /// A GitHub `owner/repo` slug.
 #[derive(Copy, Clone, Debug)]
@@ -69,13 +73,25 @@ pub(crate) enum RepoRef<'doc> {
     /// A repository reference from a `uses:` clause.
     Uses(&'doc RepositoryUses),
     /// A repository reference from a Git URL.
+    ///
+    /// Note that this can be a `file://` URL.
     Url {
         _url: &'doc Url,
 
         /// The GitHub `owner/repo` within the URL, if present.
         slug: Option<Slug<'doc>>,
 
-        /// A Git tag or other reference for the repository, if present.
+        /// A Git tag or other reference for the repository.
+        git_ref: &'doc str,
+    },
+    /// A repository reference from a Git-style SCP target.
+    Scp {
+        _scp: &'doc Scp,
+
+        /// The GitHub `owner/repo` within the SCP target, if present.
+        slug: Option<Slug<'doc>>,
+
+        /// A Git tag or other reference for the repository.
         git_ref: &'doc str,
     },
 }
@@ -122,11 +138,45 @@ impl<'doc> RepoRef<'doc> {
         }
     }
 
+    /// Turn an SCP-style target into a [`RepoRef`].
+    pub(crate) fn from_scp(scp: &'doc Scp, git_ref: &'doc str) -> Self {
+        // Like with URLs, we can opportunistically pull out a slug
+        // if we know the target's shape.
+        let slug = if scp.host() == "github.com" {
+            // GitHub expects SCP targets as `git@github.com:owner/repo[.git]`.
+            let path = scp.path().strip_suffix(".git").unwrap_or(scp.path());
+            let mut parts = path.split('/');
+
+            // Note: unlike URLs, we don't expect a leading `/`.
+            if let Some(owner) = parts.next()
+                && !owner.is_empty()
+                && let Some(repo) = parts.next()
+                && !repo.is_empty()
+                && let None = parts.next()
+            {
+                Some(Slug::new(owner, repo, path))
+            } else {
+                // Either too many or too few components.
+                warn_once!("invalid looking GitHub SCP target: {scp}");
+                None
+            }
+        } else {
+            None
+        };
+
+        Self::Scp {
+            _scp: scp,
+            slug,
+            git_ref,
+        }
+    }
+
     /// Returns the [`Slug`] for this [`RepoRef`], if it has one.
     pub(crate) fn slug(&self) -> Option<Slug<'doc>> {
         match self {
             RepoRef::Uses(uses) => Some(Slug::from(*uses)),
             RepoRef::Url { slug, .. } => slug.as_ref().copied(),
+            RepoRef::Scp { slug, .. } => slug.as_ref().copied(),
         }
     }
 
@@ -138,38 +188,45 @@ impl<'doc> RepoRef<'doc> {
     pub(crate) fn subpath(&self) -> Option<&'doc str> {
         match self {
             RepoRef::Uses(uses) => uses.subpath(),
-            RepoRef::Url { .. } => None,
+            RepoRef::Url { .. } | RepoRef::Scp { .. } => None,
         }
     }
 
-    /// Return this repository reference's Git reference, if it has one.
-    pub(crate) fn git_ref(&self) -> &'doc str {
+    fn git_ref(&self) -> &'doc str {
         match self {
             RepoRef::Uses(uses) => uses.git_ref(),
-            RepoRef::Url { git_ref, .. } => git_ref,
+            RepoRef::Url { git_ref, .. } | RepoRef::Scp { git_ref, .. } => git_ref,
         }
     }
 
-    /// Returns whether this repository reference has an exact "commit"
-    /// reference, i.e. a 40-hexdigit object ID.
+    /// Return this repository reference's Git revision.
     ///
-    /// Note that this is called a "commit" reference, but matches all Git
-    /// object IDs including object IDs for tags.
-    pub(crate) fn ref_is_commit(&self) -> bool {
-        self.git_ref().len() == 40 && self.git_ref().chars().all(|c| c.is_ascii_hexdigit())
+    /// This might be a Git "ref" i.e. a pointer like a branch or tag
+    /// name, or it might be an OID i.e. a hash for a commit or an
+    /// annotated tag.
+    pub(crate) fn rev(&self) -> Rev<'doc> {
+        Rev::parse(self.git_ref())
     }
 
-    pub(crate) fn commit_ref(&self) -> Option<&'doc str> {
-        match &self.git_ref() {
-            git_ref if self.ref_is_commit() => Some(*git_ref),
-            _ => None,
-        }
+    /// Returns whether this repository reference's
+    /// rev is an exact Git OID, i.e. a 40- or 64-hexdigit object ID.
+    ///
+    /// This is sometimes called a "commit" reference, but matches all Git
+    /// object IDs including object IDs for annotated tags.
+    pub(crate) fn rev_is_oid(&self) -> bool {
+        self.oid().is_some()
     }
 
-    pub(crate) fn symbolic_ref(&self) -> Option<&'doc str> {
-        match &self.git_ref() {
-            git_ref if !self.ref_is_commit() => Some(*git_ref),
-            _ => None,
+    /// Returns this repository reference's [`OidRef`] if it has one.
+    pub(crate) fn oid(&self) -> Option<OidRef<'doc>> {
+        OidRef::parse(self.git_ref())
+    }
+
+    /// Return this repository reference's symbolic Git ref if it has one.
+    pub(crate) fn r#ref(&self) -> Option<&'doc str> {
+        match self.rev() {
+            Rev::Ref(r#ref) => Some(r#ref),
+            Rev::Oid(_) => None,
         }
     }
 
@@ -194,12 +251,19 @@ impl<'doc> From<&'doc RepositoryUses> for RepoRef<'doc> {
 
 impl<'doc> From<&'doc RemoteRepo> for RepoRef<'doc> {
     fn from(repo: &'doc RemoteRepo) -> Self {
-        Self::from_url(&repo.repo, &repo.rev)
+        match &repo.repo {
+            pre_commit_models::config::RemoteRepoTarget::Url(url) => Self::from_url(url, &repo.rev),
+            pre_commit_models::config::RemoteRepoTarget::Scp(scp) => Self::from_scp(scp, &repo.rev),
+            pre_commit_models::config::RemoteRepoTarget::Path(path) => {
+                Self::from_url(&path.url, &repo.rev)
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use pre_commit_models::config::Scp;
     use url::Url;
 
     use crate::models::repo_ref::{RepoRef, Slug};
@@ -316,6 +380,33 @@ mod tests {
                 fragment: None,
             },
             slug: None,
+            git_ref: "v1",
+        }
+        "#);
+    }
+
+    #[test]
+    fn test_reporef_from_scp() {
+        let scp = Scp::parse("git@github.com:pre-commit/mirrors-prettier.git").unwrap();
+        insta::assert_debug_snapshot!(&RepoRef::from_scp(&scp, "v1"), @r#"
+        Scp {
+            _scp: Scp {
+                owner: "git@github.com:pre-commit/mirrors-prettier.git",
+                dependent: ScpInner {
+                    user: Some(
+                        "git",
+                    ),
+                    host: "github.com",
+                    path: "pre-commit/mirrors-prettier.git",
+                },
+            },
+            slug: Some(
+                Slug {
+                    owner: "pre-commit",
+                    repo: "mirrors-prettier",
+                    slug: "pre-commit/mirrors-prettier",
+                },
+            ),
             git_ref: "v1",
         }
         "#);

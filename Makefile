@@ -23,7 +23,7 @@ docs/snippets/trophies.md: docs/snippets/trophies.txt docs/snippets/render-troph
 .PHONY: sponsors
 sponsors: docs/snippets/sponsors.html
 
-docs/snippets/sponsors.html: docs/snippets/sponsors.json docs/snippets/render-sponsors.py
+docs/snippets/sponsors.html: docs/snippets/sponsors.toml docs/snippets/render-sponsors.py
 	docs/snippets/render-sponsors.py > $@
 
 .PHONY: refresh-schemas
@@ -55,7 +55,7 @@ pinact:
 
 .PHONY: bench
 bench:
-	uv run --only-group=bench pytest bench/ --codspeed
+	uv run --locked --script bench/run.py
 
 .PHONY: generate-schema
 generate-schema:

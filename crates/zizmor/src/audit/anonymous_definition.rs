@@ -1,5 +1,3 @@
-pub(crate) struct AnonymousDefinition;
-
 use crate::{
     audit::AuditError,
     finding::{Confidence, Persona, Severity, location::Locatable as _},
@@ -12,6 +10,8 @@ use super::{Audit, AuditLoadError, Job, audit_meta};
 // severity is set higher than for Job.
 const ANONYMOUS_DEFINITION_WORKFLOW_SEVERITY: Severity = Severity::Low;
 const ANONYMOUS_DEFINITION_JOB_SEVERITY: Severity = Severity::Informational;
+
+pub(crate) struct AnonymousDefinition;
 
 audit_meta!(
     AnonymousDefinition,

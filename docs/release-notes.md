@@ -11,6 +11,70 @@ of `zizmor`.
 
 ### New Features 🌈
 
+- **New audit**: [weak-keygen] detects weak key generation commands (#2649)
+
+### Changes ⚠️
+
+- zizmor's file-based HTTP cache has been removed, and the `--cache-dir` flag is now a no-op.
+  A future version of zizmor may remove the `--cache-dir` flag entirely (#2589)
+
+### Performance Improvements 🚄
+
+- `--collect=workflows` is now significantly faster for large remote inputs (#2589)
+
+- The [known-vulnerable-actions] audit is now significantly faster (#2598)
+
+- Remote input collection is now faster and uses less peak memory (#2602)
+
+### Enhancements 🌱
+
+- The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
+
+- zizmor now has full support for inputs that use SHA-256 style Git repositories
+  instead of SHA-1 (#2609)
+
+- The [unpinned-tools] audit now supports more actions, including
+  @hashicorp/setup-terraform (#2631)
+
+- The [hardcoded-container-credentials] audit now provides more precise
+  finding spans (#2634)
+
+- The [archived-uses] audit now flags @getsentry/action-github-app-token (#2635)
+
+### Bug Fixes 🐛
+
+- Fixed a bug where the [dangerous-checkout] audit accidentally
+  loaded config under the `unsafe-checkout` name instead of its
+  own name (#2596)
+
+- Fixed a bug where [unpinned-images] would produce an imprecise
+  finding when one or more Docker images are selected through
+  a `case(...)` expression (#2618)
+
+- Fixed a bug where the [superfluous-actions] audit would produce
+  findings at an inappropriate persona (#2636)
+
+- Fixed a bug where zizmor would crash on some inputs containing
+  YAML tags (like `!!str`) (#2642)
+
+- Fixed a bug where the [obfuscation] audit would incorrectly
+  flag some expressions as constant-reducible that were not,
+  due to embedded newlines or other control characters (#2647)
+
+    Many thanks to @edgarrmondragon for implementing this fix!
+
+## 1.33.1
+
+### Bug Fixes 🐛
+
+- Fixed a bug where `zizmor` would fail to audit inputs containing
+  a `#!yaml services:` clause where the body is an expression
+  (#2579)
+
+## 1.33.0
+
+### New Features 🌈
+
 * **New audit**: [dangerous-checkout] detects dangerous Git checkout
   patterns. The initial version of this audit is limited to
   @actions/checkout (#2532)
@@ -24,6 +88,16 @@ of `zizmor`.
 * The [impostor-commit] audit is now aware of workflow lockfiles (#2534)
 
 * The [ref-confusion] audit is now aware of workflow lockfiles (#2536)
+
+* Recommend `gh release download` as a replacement for @robinraju/release-downloader
+  in [superfluous-actions] (#2552)
+
+* The [self-hosted-runner] audit is now aware of `xcode-27` Github runners (#2546)
+
+* `apm` is now recognized as a `package-ecosystem` in `dependabot.yml` (#2544)
+
+* The [dependabot-cooldown] audit now supports the `semver-{major,minor,patch}-days`
+  cooldown settings (#2544)
 
 ### Bug Fixes 🐛
 
@@ -41,6 +115,16 @@ of `zizmor`.
 * Fixed a bug where the [undocumented-permissions] audit would
   incorrectly flag a `none` permission as requiring an explanatory
   comment (#2530)
+
+* Fixed a bug where `zizmor` would crash on workflow lockfiles that
+  lack a `dependencies` key (#2543)
+
+* Fixed a bug where the [dependabot-cooldown] audit would fail
+  to audit some update stanzas (#2544)
+
+* Fixed a bug where `zizmor` would crash on pre-commit inputs containing
+  valid SCP-style Git repository references (e.g. `git@github.com:org/repo`)
+  (#2553)
 
 ## 1.32.0
 
@@ -2255,6 +2339,8 @@ This is one of `zizmor`'s bigger recent releases! Key enhancements include:
 [self-repository]: ./audits.md#self-repository
 [ref-confusion]: ./audits.md#ref-confusion
 [self-hosted-runner]: ./audits.md#self-hosted-runner
+[dangerous-checkout]: ./audits.md#dangerous-checkout
+[weak-keygen]: ./audits.md#weak-keygen
 
 [exit code]: ./usage.md#exit-codes
 

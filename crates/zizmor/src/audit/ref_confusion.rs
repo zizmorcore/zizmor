@@ -20,7 +20,7 @@ use crate::models::{StepCommon as _, action::CompositeStep};
 use crate::utils::once::debug_once;
 use crate::{
     finding::{Confidence, Severity},
-    github,
+    git::{self, RemoteRefs},
     state::AuditState,
 };
 
@@ -28,20 +28,14 @@ const REF_CONFUSION_ANNOTATION: &str =
     "uses a ref that's provided by both the branch and tag namespaces";
 
 pub(crate) struct RefConfusion {
-    client: github::Client,
+    client: git::Client,
 }
-
-audit_meta!(
-    RefConfusion,
-    "ref-confusion",
-    "git ref for action with ambiguous ref type"
-);
 
 impl RefConfusion {
     async fn confusable(&self, uses: impl Into<RepoRef<'_>>) -> Result<bool, AuditError> {
         let uses = uses.into();
 
-        let Some(sym_ref) = uses.symbolic_ref() else {
+        let Some(sym_ref) = uses.r#ref() else {
             return Ok(false);
         };
 
@@ -49,23 +43,32 @@ impl RefConfusion {
             return Ok(false);
         };
 
-        // TODO: use a tokio JoinSet here?
-        let branches_match = self
+        let refs = self
             .client
-            .has_branch(&slug, sym_ref)
-            .await
-            .map_err(Self::err)?;
-        let tags_match = self
-            .client
-            .has_tag(&slug, sym_ref)
+            .list_refs(slug.slug())
             .await
             .map_err(Self::err)?;
 
         // If both the branch and tag namespaces have a match, we have a
         // confusable ref.
-        Ok(branches_match && tags_match)
+        Ok(Self::has_both_branch_and_tag(&refs, sym_ref))
+    }
+
+    /// Returns `true` if the given repo has both a branch and a tag with the given `name`.
+    fn has_both_branch_and_tag(refs: &RemoteRefs, name: &str) -> bool {
+        refs.by_kind(git::RefKind::Branch)
+            .any(|branch| branch.name() == name)
+            && refs
+                .by_kind(git::RefKind::Tag)
+                .any(|tag| tag.name() == name)
     }
 }
+
+audit_meta!(
+    RefConfusion,
+    "ref-confusion",
+    "git ref for action with ambiguous ref type"
+);
 
 #[async_trait::async_trait]
 impl Audit for RefConfusion {
@@ -80,7 +83,7 @@ impl Audit for RefConfusion {
         }
 
         state
-            .gh_client
+            .git_client
             .clone()
             .ok_or_else(|| AuditLoadError::Skip(anyhow!("can't run without a GitHub API token")))
             .map(|client| Self { client })

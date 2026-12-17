@@ -4,16 +4,14 @@ use std::io::stdout;
 
 use annotate_snippets::renderer::{AnsiColor, Effects};
 use anstream::stream::IsTerminal;
-use camino::Utf8PathBuf;
 use clap::builder::{NonEmptyStringValueParser, Styles};
 use clap::{ArgAction, Args, Parser, ValueEnum, ValueHint};
 use clap_complete::Generator;
 use clap_verbosity_flag::InfoLevel;
-use etcetera::AppStrategy as _;
 
 use crate::config::Config;
 use crate::finding::Persona;
-use crate::github::{GitHubHost, GitHubToken};
+use crate::github::GitHubHost;
 use crate::registry::input::InputKind;
 use crate::utils;
 
@@ -43,20 +41,6 @@ pub(crate) struct App {
 
     #[command(flatten)]
     pub(crate) args: GlobalArgs,
-}
-
-impl App {
-    fn default_cache_dir() -> Utf8PathBuf {
-        etcetera::choose_app_strategy(etcetera::AppStrategyArgs {
-            top_level_domain: "io.github".into(),
-            author: "woodruffw".into(),
-            app_name: "zizmor".into(),
-        })
-        .expect("failed to determine default cache directory")
-        .cache_dir()
-        .try_into()
-        .expect("failed to turn cache directory into a sane path")
-    }
 }
 
 #[derive(Debug, Args)]
@@ -229,16 +213,40 @@ pub(crate) struct NetworkArgs {
     #[arg(long, env = "ZIZMOR_NO_ONLINE_AUDITS")]
     pub(crate) no_online_audits: bool,
 
-    /// The directory to use for HTTP caching. By default, a
-    /// host-appropriate user-caching directory will be used.
-    #[arg(
-        long,
-        value_name = "DIR",
-        default_value_t = App::default_cache_dir(),
-        hide_default_value = true,
-        value_hint = ValueHint::DirPath
-    )]
-    pub(crate) cache_dir: Utf8PathBuf,
+    /// Unused.
+    ///
+    /// Previous versions of zizmor used this flag to specify a custom
+    /// directory for on-disk HTTP caching. Newer versions of zizmor
+    /// perform in-memory caching only.
+    ///
+    /// This is an unused flag, and may be removed in a future version
+    /// of zizmor.
+    #[arg(long, hide = true)]
+    pub(crate) cache_dir: Option<String>,
+}
+
+/// A sanitized GitHub access token.
+#[derive(Clone)]
+pub(crate) struct GitHubToken(String);
+
+impl GitHubToken {
+    pub(crate) fn new(token: &str) -> Result<Self, String> {
+        let token = token.trim();
+        if token.is_empty() {
+            return Err("GitHub token cannot be empty".into());
+        }
+        Ok(Self(token.to_owned()))
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for GitHubToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("GitHubToken").field(&"***").finish()
+    }
 }
 
 #[derive(Args, Debug)]
@@ -558,24 +566,6 @@ pub(crate) enum CollectionMode {
 
 pub(crate) struct CollectionModeSet(HashSet<CollectionMode>);
 
-impl From<&[CliCollectionMode]> for CollectionModeSet {
-    fn from(modes: &[CliCollectionMode]) -> Self {
-        Self(
-            modes
-                .iter()
-                .map(|mode| match mode {
-                    CliCollectionMode::All => CollectionMode::All,
-                    CliCollectionMode::Default => CollectionMode::Default,
-                    CliCollectionMode::Workflows => CollectionMode::Workflows,
-                    CliCollectionMode::Actions => CollectionMode::Actions,
-                    CliCollectionMode::Dependabot => CollectionMode::Dependabot,
-                    CliCollectionMode::PreCommit => CollectionMode::PreCommit,
-                })
-                .collect(),
-        )
-    }
-}
-
 impl CollectionModeSet {
     /// Whether or not to collect the given kind of input.
     pub(crate) fn collects(&self, kind: InputKind) -> bool {
@@ -600,6 +590,24 @@ impl CollectionModeSet {
     /// Should we collect *only* workflows?
     pub(crate) fn workflows_only(&self) -> bool {
         self.0.len() == 1 && self.0.contains(&CollectionMode::Workflows)
+    }
+}
+
+impl From<&[CliCollectionMode]> for CollectionModeSet {
+    fn from(modes: &[CliCollectionMode]) -> Self {
+        Self(
+            modes
+                .iter()
+                .map(|mode| match mode {
+                    CliCollectionMode::All => CollectionMode::All,
+                    CliCollectionMode::Default => CollectionMode::Default,
+                    CliCollectionMode::Workflows => CollectionMode::Workflows,
+                    CliCollectionMode::Actions => CollectionMode::Actions,
+                    CliCollectionMode::Dependabot => CollectionMode::Dependabot,
+                    CliCollectionMode::PreCommit => CollectionMode::PreCommit,
+                })
+                .collect(),
+        )
     }
 }
 

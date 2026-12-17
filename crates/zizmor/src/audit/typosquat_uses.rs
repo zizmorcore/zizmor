@@ -10,7 +10,7 @@ use typomania::{
 use crate::{
     audit::{Audit, AuditError, AuditLoadError, audit_meta},
     finding::{Confidence, Finding, FindingBuilder, Persona, Severity, location::Locatable as _},
-    github::Client,
+    git::Client,
     models::{
         StepCommon as _,
         action::CompositeStep,
@@ -151,12 +151,6 @@ pub(crate) struct TyposquatUses {
     client: Option<Client>,
 }
 
-audit_meta!(
-    TyposquatUses,
-    "typosquat-uses",
-    "repository reference resembles a popular repository"
-);
-
 impl TyposquatUses {
     async fn uses_is_typosquat<'doc>(
         &self,
@@ -174,7 +168,7 @@ impl TyposquatUses {
             .persona(Persona::Regular);
 
         let (confidence, annotation) = match &self.client {
-            Some(client) => match client.repo_exists(&slug).await {
+            Some(client) => match client.repo_exists(slug.slug()).await {
                 Ok(true) => (
                     Confidence::High,
                     format!("{normalized} {squat} and resolves to a live repository"),
@@ -197,6 +191,12 @@ impl TyposquatUses {
     }
 }
 
+audit_meta!(
+    TyposquatUses,
+    "typosquat-uses",
+    "repository reference resembles a popular repository"
+);
+
 #[async_trait::async_trait]
 impl Audit for TyposquatUses {
     fn new(state: &AuditState) -> Result<Self, AuditLoadError>
@@ -206,7 +206,7 @@ impl Audit for TyposquatUses {
         let client = if state.no_online_audits {
             None
         } else {
-            state.gh_client.clone()
+            state.git_client.clone()
         };
 
         Ok(Self { client })

@@ -12,18 +12,31 @@ readme.workspace = true
 homepage.workspace = true
 license.workspace = true
 
+[features]
+default = ["lsp"]
+# Test-only: enable 'crater' tests.
+crater-tests = ["online-tests"]
+# Test-only: enable online audits that make use of a GitHub token via GH_TOKEN.
+gh-token-tests = []
+lsp = ["dep:tower-lsp-server"]
+# Test-only: enable all online audits.
+online-tests = ["gh-token-tests"]
+# Enable JSON Schema generation for zizmor.yml
+schema = ["dep:schemars"]
+# Test-only: enable tests that require `unbuffer` for TTY behavior.
+tty-tests = []
+
 [dependencies]
 annotate-snippets.workspace = true
 anstream.workspace = true
 anyhow.workspace = true
+async-compression.workspace = true
 async-trait.workspace = true
 camino = { workspace = true, features = ["serde1"] }
 clap = { workspace = true, features = ["derive", "env"] }
 clap_complete.workspace = true
 clap_complete_nushell.workspace = true
 clap-verbosity-flag = { workspace = true, features = ["tracing"] }
-etcetera.workspace = true
-flate2.workspace = true
 fst.workspace = true
 futures.workspace = true
 github-actions-expressions.workspace = true
@@ -40,16 +53,17 @@ line-index.workspace = true
 owo-colors.workspace = true
 pre-commit-models.workspace = true
 regex.workspace = true
-reqwest = { workspace = true, features = ["json", "query", "rustls"] }
-reqwest-middleware = { workspace = true, features = ["query"] }
+reqwest = { workspace = true, features = ["json", "query", "rustls", "stream"] }
+reqwest-middleware = { workspace = true, features = ["json", "query"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 subfeature.workspace = true
-tar.workspace = true
+tar-codec.workspace = true
 terminal-link.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-std", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-std", "rt-multi-thread", "sync"] }
+tokio-util.workspace = true
 tower-lsp-server = { workspace = true, optional = true }
 tracing.workspace = true
 tracing-indicatif.workspace = true
@@ -76,20 +90,6 @@ fst.workspace = true
 
 [target.'cfg(not(any(target_family = "windows", target_os = "openbsd")))'.dependencies]
 tikv-jemallocator.workspace = true
-
-[features]
-default = ["lsp"]
-# Test-only: enable 'crater' tests.
-crater-tests = ["online-tests"]
-# Test-only: enable online audits that make use of a GitHub token via GH_TOKEN.
-gh-token-tests = []
-lsp = ["dep:tower-lsp-server"]
-# Test-only: enable all online audits.
-online-tests = ["gh-token-tests"]
-# Enable JSON Schema generation for zizmor.yml
-schema = ["dep:schemars"]
-# Test-only: enable tests that require `unbuffer` for TTY behavior.
-tty-tests = []
 
 [lints]
 workspace = true

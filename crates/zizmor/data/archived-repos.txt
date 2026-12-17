@@ -58,6 +58,7 @@ extractions/setup-powerpack
 fabasoad/setup-zizmor-action
 facebook/pysa-action
 fregante/release-with-changelog
+getsentry/action-github-app-token
 gherynos/pre-commit-java
 google/mirror-branch-action
 google/skywater-pdk-actions

@@ -11,7 +11,3 @@
 
 # pending snapshots
 .*.pending-snap
-
-# benchmarks
-.codspeed/
-bench/__pycache__/

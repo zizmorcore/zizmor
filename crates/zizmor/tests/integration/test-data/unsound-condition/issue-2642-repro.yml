@@ -1,0 +1,10 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: !!str |
+      ${{
+        true
+      }}
+    steps:
+      - run: echo hi

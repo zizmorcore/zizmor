@@ -10,40 +10,6 @@ use crate::{
     state::AuditState,
 };
 
-pub(crate) struct SuperfluousActions;
-
-audit_meta!(
-    SuperfluousActions,
-    "superfluous-actions",
-    "action functionality is already included by the runner"
-);
-
-#[async_trait::async_trait]
-impl Audit for SuperfluousActions {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_step<'doc>(
-        &self,
-        step: &Step<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step).await
-    }
-
-    async fn audit_composite_step<'doc>(
-        &self,
-        step: &CompositeStep<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step).await
-    }
-}
-
 #[allow(clippy::unwrap_used)]
 static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, Confidence)>> =
     LazyLock::new(|| {
@@ -108,6 +74,12 @@ static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, 
                 Confidence::High,
             ),
             (
+                "robinraju/release-downloader".parse().unwrap(),
+                "use `gh release download` in a script step",
+                Persona::Regular,
+                Confidence::High,
+            ),
+            (
                 "addnab/docker-run-action".parse().unwrap(),
                 "use `docker run` in a script step, or use a container step",
                 Persona::Regular,
@@ -150,10 +122,13 @@ static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, 
         ]
     });
 
+pub(crate) struct SuperfluousActions;
+
 impl SuperfluousActions {
     async fn process_step<'doc>(
         &self,
         step: &impl StepCommon<'doc>,
+        parent_is_container: bool,
     ) -> Result<Vec<Finding<'doc>>, AuditError> {
         let Some(Uses::Repository(uses)) = step.uses() else {
             return Ok(vec![]);
@@ -162,11 +137,23 @@ impl SuperfluousActions {
         let mut findings = vec![];
         for (pattern, recommendation, persona, confidence) in SUPERFLUOUS_ACTIONS.iter() {
             if pattern.matches(&uses.into()) {
+                let persona = if parent_is_container {
+                    // If the step is running inside a container,
+                    // then we can't really be confident in saying that a user
+                    // can replace any given action with a built-in tool
+                    // (since the container might not have that tool).
+                    //
+                    // Lower to the auditor persona in that case.
+                    Persona::Auditor
+                } else {
+                    *persona
+                };
+
                 findings.push(
                     Self::finding()
                         .confidence(*confidence)
                         .severity(Severity::Informational)
-                        .persona(*persona)
+                        .persona(persona)
                         .add_location(step.location_with_grip())
                         .add_location(
                             step.location()
@@ -182,5 +169,38 @@ impl SuperfluousActions {
         }
 
         Ok(findings)
+    }
+}
+
+audit_meta!(
+    SuperfluousActions,
+    "superfluous-actions",
+    "action functionality is already included by the runner"
+);
+
+#[async_trait::async_trait]
+impl Audit for SuperfluousActions {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_step<'doc>(
+        &self,
+        step: &Step<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        let parent_is_container = step.parent.container.is_some();
+        self.process_step(step, parent_is_container).await
+    }
+
+    async fn audit_composite_step<'doc>(
+        &self,
+        step: &CompositeStep<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        self.process_step(step, false).await
     }
 }

@@ -12,12 +12,6 @@ use crate::models::{StepCommon, action::CompositeStep, workflow::Step};
 
 pub(crate) struct ForbiddenUses;
 
-audit_meta!(
-    ForbiddenUses,
-    "forbidden-uses",
-    "forbidden action or repository used"
-);
-
 impl ForbiddenUses {
     fn use_denied<'doc>(
         &self,
@@ -72,6 +66,12 @@ impl ForbiddenUses {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    ForbiddenUses,
+    "forbidden-uses",
+    "forbidden action or repository used"
+);
 
 #[async_trait::async_trait]
 impl Audit for ForbiddenUses {

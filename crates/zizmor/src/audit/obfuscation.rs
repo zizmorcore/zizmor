@@ -18,12 +18,6 @@ use super::{Audit, AuditInput, AuditLoadError, AuditState, audit_meta};
 
 pub(crate) struct Obfuscation;
 
-audit_meta!(
-    Obfuscation,
-    "obfuscation",
-    "obfuscated usage of GitHub Actions features"
-);
-
 impl Obfuscation {
     fn obfuscated_repo_uses(&self, uses: &RepositoryUses) -> Vec<&'static str> {
         let mut annotations = vec![];
@@ -127,7 +121,13 @@ impl Obfuscation {
             (Evaluation::Array(_) | Evaluation::Object(_), _) => None,
             // Bug #2464: expanding these strings could introduce an unpaired
             // expression fence or turn verbatim text into an active expression.
-            (Evaluation::String(value), _) if value.contains("${{") => None,
+            // Bug #2647: a line break or other control character can't be written
+            // back into the expression without breaking the YAML.
+            (Evaluation::String(value), _)
+                if value.contains("${{") || value.contains(char::is_control) =>
+            {
+                None
+            }
             // When we're in a subexpression, we can't use EvaluationSema's form
             // since it assumes expansion *outside* of an expression.
             (Evaluation::String(value), true) => Some(format!("'{}'", value.replace('\'', "''"))),
@@ -282,6 +282,12 @@ impl Obfuscation {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    Obfuscation,
+    "obfuscation",
+    "obfuscated usage of GitHub Actions features"
+);
 
 #[async_trait::async_trait]
 impl Audit for Obfuscation {

@@ -11,7 +11,7 @@ fn test_basic() -> anyhow::Result<()> {
       --> @@INPUT@@:18:15
        |
     17 |       - name: uses-local-composite-action
-       |         --------------------------------- this step
+       |         ---- this step
     18 |         uses: ./some-action
        |               ^^^^^^^^^^^^^ use '$/...' instead of './...'
        |
@@ -22,7 +22,7 @@ fn test_basic() -> anyhow::Result<()> {
       --> @@INPUT@@:23:11
        |
     22 |     name: uses-reusable-workflow
-       |     ---------------------------- this job
+       |     ---- this job
     23 |     uses: ./.github/workflows/reuse.yml
        |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ use '$/...' instead of './...'
        |

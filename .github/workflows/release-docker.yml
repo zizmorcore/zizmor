@@ -60,7 +60,7 @@ jobs:
       id-token: write
       packages: write
 
-    uses: docker/github-builder/.github/workflows/build.yml@cbc9d42f8c89a55623392aadd03600965b80e963 # v1.18.1
+    uses: docker/github-builder/.github/workflows/build.yml@484676bccc2a2e573625b1b506d935e1224ee334 # v1.21.0
     with:
       output: image
       push: ${{ !inputs.dry-run }}

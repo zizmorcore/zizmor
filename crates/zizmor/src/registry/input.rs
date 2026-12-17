@@ -88,12 +88,20 @@ pub(crate) enum CollectionError {
     /// Workflow-specific collection was requested, but the remote
     /// input doesn't contain any workflows. This typically means the remote
     /// repository doesn't have a `.github` or `.github/workflows` directory.
-    #[error("input {1} doesn't contain any workflows")]
-    RemoteWithoutWorkflows(#[source] ClientError, String),
+    #[error("input {0} doesn't contain any workflows")]
+    RemoteWithoutWorkflows(String),
+
+    /// GitHub classified a workflow file as binary.
+    #[error("cannot parse workflow {0}: GitHub reported binary content")]
+    BinaryWorkflow(InputKey),
 
     /// A GitHub API error occurred while fetching a remote input.
     #[error("GitHub API error while fetching remote input")]
     Client(#[from] ClientError),
+
+    /// A repository tarball could not be decoded.
+    #[error("failed to decode repository tarball")]
+    Archive(#[from] tar_codec::DecodeError),
 
     /// An I/O error occurred while loading the input.
     #[error("I/O error: {0}")]
@@ -131,20 +139,6 @@ impl CollectionError {
     }
 }
 
-#[derive(Debug, Copy, Clone, Eq, Hash, PartialEq, Serialize, PartialOrd, Ord)]
-pub(crate) enum InputKind {
-    /// A workflow file.
-    Workflow,
-    /// An action definition.
-    Action,
-    /// A Dependabot configuration file.
-    Dependabot,
-    /// A `.pre-commit-config.yaml` file.
-    PreCommitConfig,
-    /// A `.pre-commit-hooks.yaml` file.
-    PreCommitHooks,
-}
-
 /// The collection context used to classify an input path.
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub(crate) enum CollectionContext<'a> {
@@ -175,6 +169,20 @@ impl<'a> CollectionContext<'a> {
     pub(crate) fn explicit_file(path: &'a Utf8Path) -> Self {
         Self::ExplicitFile { path }
     }
+}
+
+#[derive(Debug, Copy, Clone, Eq, Hash, PartialEq, Serialize, PartialOrd, Ord)]
+pub(crate) enum InputKind {
+    /// A workflow file.
+    Workflow,
+    /// An action definition.
+    Action,
+    /// A Dependabot configuration file.
+    Dependabot,
+    /// A `.pre-commit-config.yaml` file.
+    PreCommitConfig,
+    /// A `.pre-commit-hooks.yaml` file.
+    PreCommitHooks,
 }
 
 impl InputKind {
@@ -414,26 +422,6 @@ pub(crate) enum InputKey {
     Stdin(StdinKey),
 }
 
-impl std::fmt::Display for InputKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Local(local) => write!(f, "file://{path}", path = local.verbatim_path),
-            Self::Remote(remote) => {
-                // No ref means assume HEAD, i.e. whatever's on the default branch.
-                let git_ref = remote.slug.git_ref.as_deref().unwrap_or("HEAD");
-                write!(
-                    f,
-                    "https://github.com/{owner}/{repo}/blob/{git_ref}/{path}",
-                    owner = remote.slug.owner,
-                    repo = remote.slug.repo,
-                    path = remote.path
-                )
-            }
-            Self::Stdin(_) => write!(f, "<stdin>"),
-        }
-    }
-}
-
 impl InputKey {
     /// Constructs a local InputKey.
     ///
@@ -533,6 +521,26 @@ impl InputKey {
             Self::Local(local) => &local.group,
             Self::Remote(remote) => &remote.group,
             Self::Stdin(stdin) => &stdin.group,
+        }
+    }
+}
+
+impl std::fmt::Display for InputKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Local(local) => write!(f, "file://{path}", path = local.verbatim_path),
+            Self::Remote(remote) => {
+                // No ref means assume HEAD, i.e. whatever's on the default branch.
+                let git_ref = remote.slug.git_ref.as_deref().unwrap_or("HEAD");
+                write!(
+                    f,
+                    "https://github.com/{owner}/{repo}/blob/{git_ref}/{path}",
+                    owner = remote.slug.owner,
+                    repo = remote.slug.repo,
+                    path = remote.path
+                )
+            }
+            Self::Stdin(_) => write!(f, "<stdin>"),
         }
     }
 }
@@ -835,7 +843,9 @@ impl InputGroup {
             // Performance: if we're *only* collecting workflows, then we
             // can save ourselves a full repo download and only fetch the
             // repo's workflow files.
-            client.fetch_workflows(&slug, options, &mut group).await?;
+            client
+                .fetch_workflows(&slug, options.strict, &mut group)
+                .await?;
         } else {
             let before = group.len();
             client

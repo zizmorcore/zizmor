@@ -28,8 +28,6 @@ use subfeature::Subfeature;
 
 use super::{Audit, AuditLoadError, audit_meta};
 
-pub(crate) struct UnpinnedImages;
-
 /// Represents some image reference, whether direct (i.e. literal) or
 /// indirect (i.e. an expression).
 enum Image<'doc> {
@@ -242,6 +240,8 @@ fn candidates_for_leaf<'doc>(
     }
 }
 
+pub(crate) struct UnpinnedImages;
+
 impl UnpinnedImages {
     /// Collect every candidate image reference from a list of image
     /// expressions (expanding through the matrix where possible) and emit
@@ -329,17 +329,22 @@ impl Audit for UnpinnedImages {
             None => {}
         }
 
-        for (service, config) in job.services.iter() {
-            if let Container::Container { image, .. } = &config {
-                image_refs.push((
-                    image.into(),
-                    job.location().primary().with_keys([
-                        "services".into(),
-                        service.as_str().into(),
-                        "image".into(),
-                    ]),
-                ));
+        if let LoE::Literal(services) = &job.services {
+            for (service, config) in services.iter() {
+                if let Container::Container { image, .. } = &config {
+                    image_refs.push((
+                        image.into(),
+                        job.location().primary().with_keys([
+                            "services".into(),
+                            service.as_str().into(),
+                            "image".into(),
+                        ]),
+                    ));
+                }
             }
+        } else {
+            // The entire `services:` clause is an expression.
+            // TODO: Analyze this.
         }
 
         for step in job.steps() {

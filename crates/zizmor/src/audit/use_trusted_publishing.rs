@@ -162,12 +162,6 @@ pub(crate) struct UseTrustedPublishing {
     pwsh_command_query: utils::SpannedQuery,
 }
 
-audit_meta!(
-    UseTrustedPublishing,
-    "use-trusted-publishing",
-    "prefer trusted publishing for authentication"
-);
-
 impl UseTrustedPublishing {
     /// Determine whether the given command and arguments correspond to a publishing
     /// command, e.g., `cargo publish`, `twine upload`, etc.
@@ -395,6 +389,12 @@ impl UseTrustedPublishing {
     }
 }
 
+audit_meta!(
+    UseTrustedPublishing,
+    "use-trusted-publishing",
+    "prefer trusted publishing for authentication"
+);
+
 #[async_trait::async_trait]
 impl Audit for UseTrustedPublishing {
     fn new(_state: &AuditState) -> Result<Self, AuditLoadError> {
@@ -443,17 +443,13 @@ impl Audit for UseTrustedPublishing {
                         .severity(Severity::Informational)
                         .confidence(Confidence::High)
                         .add_location(step.location().hidden())
-                        .add_location(
-                            step.location()
-                                .with_keys(["run".into()])
-                                .key_only()
-                                .annotated("this step"),
-                        )
+                        .add_location(step.location_with_grip())
                         .add_location(
                             step.location()
                                 .primary()
                                 .with_keys(["run".into()])
                                 .subfeature(subfeature)
+                                // TODO: Better annotation here.
                                 .annotated("this command"),
                         )
                         .build(step)?,

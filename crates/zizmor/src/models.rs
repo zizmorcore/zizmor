@@ -14,6 +14,17 @@ use crate::utils::ExtractedExpr;
 
 use std::fmt::Write as _;
 
+pub(crate) mod action;
+pub(crate) mod coordinate;
+pub(crate) mod dependabot;
+pub(crate) mod inputs;
+pub(crate) mod lock;
+pub(crate) mod pre_commit;
+pub(crate) mod repo_ref;
+pub(crate) mod uses;
+pub(crate) mod version;
+pub(crate) mod workflow;
+
 /// Returns whether the given `if:` condition is statically known to be false,
 /// meaning the step (or job) it guards cannot execute.
 ///
@@ -38,17 +49,6 @@ pub(crate) fn if_is_statically_false(cond: &common::If) -> bool {
         }
     }
 }
-
-pub(crate) mod action;
-pub(crate) mod coordinate;
-pub(crate) mod dependabot;
-pub(crate) mod inputs;
-pub(crate) mod lock;
-pub(crate) mod pre_commit;
-pub(crate) mod repo_ref;
-pub(crate) mod uses;
-pub(crate) mod version;
-pub(crate) mod workflow;
 
 fn parse_validation_errors(errors: Vec<jsonschema::ErrorEntry<'_>>) -> anyhow::Error {
     let mut message = String::new();

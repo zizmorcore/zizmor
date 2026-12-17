@@ -27,7 +27,7 @@ use tree_sitter_iter::TreeIter;
 /// Extension trait for tree-sitter `Node` to provide fluent node kind checks.
 /// The complete list of node type is available at https://github.com/tree-sitter-grammars/tree-sitter-yaml/blob/master/src/node-types.json
 /// but only the one used in this crate are implemented below.
-trait NodeExt {
+trait NodeExt: Sized {
     /// Returns true if this node is an anchor node.
     fn is_anchor(&self) -> bool;
 
@@ -37,8 +37,11 @@ trait NodeExt {
     /// Returns true if this node is a comment node.
     fn is_comment(&self) -> bool;
 
-    /// Returns true if this node is anchor metadata or a comment.
-    fn is_anchor_or_comment(&self) -> bool;
+    /// Returns true if this node is a YAML node property (an anchor or tag).
+    fn is_property(&self) -> bool;
+
+    /// Returns the first named child that isn't a node property or comment.
+    fn content_child(&self) -> Option<Self>;
 
     /// Returns true if this node is a block_node.
     fn is_block_node(&self) -> bool;
@@ -114,8 +117,13 @@ impl NodeExt for Node<'_> {
         self.kind() == "comment"
     }
 
-    fn is_anchor_or_comment(&self) -> bool {
-        self.is_anchor() || self.is_comment()
+    fn is_property(&self) -> bool {
+        self.is_anchor() || self.kind() == "tag"
+    }
+
+    fn content_child(&self) -> Option<Self> {
+        self.named_children(&mut self.walk())
+            .find(|child| !child.is_property() && !child.is_comment())
     }
 
     fn is_block_node(&self) -> bool {
@@ -409,9 +417,11 @@ impl Feature<'_> {
         // `block_node` or `flow_node`, which is a container
         // for the real kind of node we're interested in.
         let node = if self._node.is_block_or_flow_node() {
-            self._node
-                .child(0)
-                .expect("internal error: expected child of block_node/flow_node")
+            let Some(child) = self._node.content_child() else {
+                // A tag on its own (e.g. `foo: !!str`) denotes an empty scalar.
+                return FeatureKind::Scalar;
+            };
+            child
         } else {
             self._node
         };
@@ -514,8 +524,8 @@ impl Tree {
                     .utf8_text(tree.source.as_bytes())
                     .expect("impossible: anchor name should be UTF-8 by construction")[1..];
 
-                // NOTE(ww): We insert the anchor's next non-comment
-                // sibling as the anchor's target. This makes things
+                // NOTE(ww): We insert the anchored node's content
+                // as the anchor's target. This makes things
                 // a bit simpler when descending later, plus it produces
                 // more useful spans, since neither the anchor node
                 // nor its parent are useful in the aliased context.
@@ -523,13 +533,9 @@ impl Tree {
                     QueryError::UnexpectedNode("anchor node has no parent".into())
                 })?;
 
-                let mut cursor = parent.walk();
-                let sibling = parent
-                    .named_children(&mut cursor)
-                    .find(|child| !child.is_anchor_or_comment())
-                    .ok_or_else(|| {
-                        QueryError::UnexpectedNode("anchor has no non-comment sibling".into())
-                    })?;
+                let sibling = parent.content_child().ok_or_else(|| {
+                    QueryError::UnexpectedNode("anchored node has no content".into())
+                })?;
 
                 // Store anchor with its position; duplicates are allowed and
                 // resolved by position when aliases are encountered.
@@ -1178,15 +1184,9 @@ impl Document {
                 self.resolve_anchor(&alias_name[1..], child.start_byte())
                     .ok_or_else(|| QueryError::Other(format!("unknown alias: {}", alias_name)))?
             }
-            // Our focus node might have an anchor prefix (e.g. `[&x v, *x]`),
-            // in which case we skip to the non-anchor sibling.
-            Some(child) if child.is_anchor() => {
-                let mut cursor = focus_node.walk();
-                focus_node
-                    .named_children(&mut cursor)
-                    .find(|n| !n.is_anchor_or_comment())
-                    .unwrap_or(focus_node)
-            }
+            // Our focus node might have an anchor or tag prefix (e.g. `[&x v, *x]`),
+            // in which case we skip to the node's content.
+            Some(child) if child.is_property() => focus_node.content_child().unwrap_or(focus_node),
             _ => focus_node,
         };
         let was_alias = pre_resolution_node.id() != focus_node.id();
@@ -1295,7 +1295,7 @@ impl Document {
         // type we're descending through.
         //
         // To get to that child, we might have to skip over any
-        // anchor and comment nodes that we're not actually aliasing through
+        // anchor, tag, and comment nodes that we're not actually aliasing through
         // in this descent step.
         //
         // For example, for a YAML snippet like:
@@ -1312,17 +1312,9 @@ impl Document {
         // |--- anchor        <- we need to skip this
         // |--- block_mapping <- we want `child` to point here
         // ```
-        let mut child = {
-            let mut cursor = node.walk();
-            node.named_children(&mut cursor)
-                .find(|n| !n.is_anchor_or_comment())
-                .ok_or_else(|| {
-                    QueryError::Other(format!(
-                        "node of kind {} has no non-anchor, non-comment child",
-                        node.kind()
-                    ))
-                })?
-        };
+        let mut child = node.content_child().ok_or_else(|| {
+            QueryError::Other(format!("node of kind {} has no content", node.kind()))
+        })?;
 
         // We might be on an alias node, in which case we need to
         // jump to the alias's target via the anchor map.
@@ -1377,32 +1369,21 @@ impl Document {
             // we need to manually unquote them.
             //
             // NOTE: text unwraps are infallible, since our document is UTF-8.
-            // NOTE: The key might have an anchor prefix (e.g. `{ &v foo: bar }`),
-            // so we need to skip anchors and comments to find the actual scalar.
+            // NOTE: The key might have an anchor or tag prefix (e.g. `{ &v foo: bar }`),
+            // so we need to skip properties and comments to find the actual scalar.
             let key_value = {
-                let mut cursor = key.walk();
-                let scalar = key
-                    .named_children(&mut cursor)
-                    .find(|n| !n.is_anchor_or_comment());
+                let scalar = key.content_child().unwrap_or(key);
+                let key_value = scalar
+                    .utf8_text(self.source().as_bytes())
+                    .expect("impossible: value for key should be UTF-8 by construction");
 
-                match scalar {
-                    Some(scalar) => {
-                        let key_value = scalar
-                            .utf8_text(self.source().as_bytes())
-                            .expect("impossible: value for key should be UTF-8 by construction");
-
-                        if scalar.is_quoted_scalar() {
-                            let mut chars = key_value.chars();
-                            chars.next();
-                            chars.next_back();
-                            chars.as_str()
-                        } else {
-                            key_value
-                        }
-                    }
-                    None => key
-                        .utf8_text(self.source().as_bytes())
-                        .expect("impossible: key should be UTF-8 by construction"),
+                if scalar.is_quoted_scalar() {
+                    let mut chars = key_value.chars();
+                    chars.next();
+                    chars.next_back();
+                    chars.as_str()
+                } else {
+                    key_value
                 }
             };
 
@@ -1790,6 +1771,17 @@ nested:
             let feature = doc.query_exact(&route).unwrap().unwrap();
             assert_eq!(feature.kind(), *expected_kind);
         }
+    }
+
+    #[test]
+    fn test_tagged_scalar() -> Result<(), QueryError> {
+        let doc = Document::new("!!map\n!!str if: !!str |\n  true\n")?;
+        assert_eq!(doc.top_feature()?.kind(), FeatureKind::BlockMapping);
+
+        let feature = doc.query_exact(&route!("if"))?.expect("missing if value");
+        assert_eq!(feature.kind(), FeatureKind::Scalar);
+        assert_eq!(doc.extract(&feature), "|\n  true\n");
+        Ok(())
     }
 
     #[test]
