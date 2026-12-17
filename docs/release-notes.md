@@ -9,6 +9,10 @@ of `zizmor`.
 
 ## Next (UNRELEASED)
 
+### New Features 🌈
+
+- **New audit**: [weak-keygen] detects weak key generation commands (#2649)
+
 ### Changes ⚠️
 
 - zizmor's file-based HTTP cache has been removed, and the `--cache-dir` flag is now a no-op.
@@ -2326,6 +2330,7 @@ This is one of `zizmor`'s bigger recent releases! Key enhancements include:
 [ref-confusion]: ./audits.md#ref-confusion
 [self-hosted-runner]: ./audits.md#self-hosted-runner
 [dangerous-checkout]: ./audits.md#dangerous-checkout
+[weak-keygen]: ./audits.md#weak-keygen
 
 [exit code]: ./usage.md#exit-codes
 
