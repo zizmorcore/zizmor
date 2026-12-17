@@ -127,10 +127,10 @@ impl Obfuscation {
             (Evaluation::Array(_) | Evaluation::Object(_), _) => None,
             // Bug #2464: expanding these strings could introduce an unpaired
             // expression fence or turn verbatim text into an active expression.
-            // Bug #2647: a line break can't be written back into the expression
-            // without breaking the YAML.
+            // Bug #2647: a line break or other control character can't be written
+            // back into the expression without breaking the YAML.
             (Evaluation::String(value), _)
-                if value.contains("${{") || value.contains(['\n', '\r']) =>
+                if value.contains("${{") || value.contains(char::is_control) =>
             {
                 None
             }
