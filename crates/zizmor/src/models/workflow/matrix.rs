@@ -33,18 +33,6 @@ pub(crate) struct Expansion<'doc> {
     location: SymbolicLocation<'doc>,
 }
 
-impl PartialEq for Expansion<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        self.path == other.path && self.value == other.value
-    }
-}
-
-impl<'doc> Locatable<'doc> for Expansion<'doc> {
-    fn location(&self) -> SymbolicLocation<'doc> {
-        self.location.clone()
-    }
-}
-
 impl<'doc> Expansion<'doc> {
     fn new(path: String, value: String, location: SymbolicLocation<'doc>) -> Self {
         Self {
@@ -57,6 +45,18 @@ impl<'doc> Expansion<'doc> {
     /// Checks whether this expansion's value is static (i.e., contains no expressions).
     pub(crate) fn is_static(&self) -> bool {
         extract_fenced_expressions(&self.value).is_empty()
+    }
+}
+
+impl PartialEq for Expansion<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.value == other.value
+    }
+}
+
+impl<'doc> Locatable<'doc> for Expansion<'doc> {
+    fn location(&self) -> SymbolicLocation<'doc> {
+        self.location.clone()
     }
 }
 

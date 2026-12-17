@@ -28,24 +28,6 @@ pub(crate) struct Lock {
     inner: lock::Lock,
 }
 
-impl<'de> Validatable<'de> for Lock {
-    type Target = lock::Lock;
-
-    type Skeleton = yaml_serde::Mapping;
-
-    fn validator() -> &'static jsonschema::Validator {
-        &LOCK_VALIDATOR
-    }
-}
-
-impl std::ops::Deref for Lock {
-    type Target = lock::Lock;
-
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
 impl Lock {
     /// Load an Actions lockfile from the given string.
     ///
@@ -99,5 +81,23 @@ impl Lock {
             // input is present in the lockfile.
             InputKey::Stdin(_) => false,
         }
+    }
+}
+
+impl<'de> Validatable<'de> for Lock {
+    type Target = lock::Lock;
+
+    type Skeleton = yaml_serde::Mapping;
+
+    fn validator() -> &'static jsonschema::Validator {
+        &LOCK_VALIDATOR
+    }
+}
+
+impl std::ops::Deref for Lock {
+    type Target = lock::Lock;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
     }
 }

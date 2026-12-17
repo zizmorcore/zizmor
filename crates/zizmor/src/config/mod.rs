@@ -235,6 +235,14 @@ impl Default for DependabotCooldownConfig {
     }
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ForbiddenUsesConfigInner {
+    Allow(Vec<RepositoryUsesPattern>),
+    Deny(Vec<RepositoryUsesPattern>),
+}
+
 /// An `allow` or `deny` list of `uses:` patterns for the `forbidden-uses` audit.
 #[derive(Clone, Debug, Deserialize)]
 #[cfg_attr(
@@ -274,14 +282,6 @@ pub(crate) struct SelfHostedRunnerConfig {
     /// Any Runner Groups the user wants to avoid being flagged,
     /// usually Runner Groups for Github Large Runners
     pub(crate) allow_groups: HashSet<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum ForbiddenUsesConfigInner {
-    Allow(Vec<RepositoryUsesPattern>),
-    Deny(Vec<RepositoryUsesPattern>),
 }
 
 /// Configuration for the `secrets-outside-env` audit.
@@ -348,6 +348,15 @@ pub(crate) enum UsesPolicy {
     RefPin,
     /// `uses:` references must be pinned to a hash ref.
     HashPin,
+}
+
+/// Semantic errors that can occur while processing an `UnpinnedUsesConfig`
+/// into an `UnpinnedUsesPolicies`.
+#[derive(Error, Debug)]
+pub(crate) enum UnpinnedUsesConfigError {
+    /// A pattern with a ref was used in the config.
+    #[error("cannot use exact ref patterns here: `{0}`")]
+    ExactWithRefUsed(String),
 }
 
 /// Represents the set of policies used to evaluate `uses:` references.
@@ -417,15 +426,6 @@ impl Default for UnpinnedUsesPolicies {
             default_policy: UsesPolicy::HashPin,
         }
     }
-}
-
-/// Semantic errors that can occur while processing an `UnpinnedUsesConfig`
-/// into an `UnpinnedUsesPolicies`.
-#[derive(Error, Debug)]
-pub(crate) enum UnpinnedUsesConfigError {
-    /// A pattern with a ref was used in the config.
-    #[error("cannot use exact ref patterns here: `{0}`")]
-    ExactWithRefUsed(String),
 }
 
 impl TryFrom<UnpinnedUsesConfig> for UnpinnedUsesPolicies {

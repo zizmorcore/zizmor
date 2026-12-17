@@ -53,12 +53,6 @@ pub(crate) struct RawVersion<'a> {
     raw: &'a str,
 }
 
-impl<'a> From<&'a str> for RawVersion<'a> {
-    fn from(raw: &'a str) -> Self {
-        RawVersion { raw }
-    }
-}
-
 impl<'a> RawVersion<'a> {
     pub(crate) fn from_comment(comment: &Comment<'a>) -> Option<Self> {
         let comment = comment.as_raw();
@@ -83,6 +77,12 @@ impl<'a> RawVersion<'a> {
         // TODO: Handle "versions" like `name/v1.2.3`.
         // These are somewhat common in GitHub Actions.
         Version::parse(self.raw).ok()
+    }
+}
+
+impl<'a> From<&'a str> for RawVersion<'a> {
+    fn from(raw: &'a str) -> Self {
+        RawVersion { raw }
     }
 }
 
@@ -122,16 +122,6 @@ impl<V> VersionRange<V> {
     /// i.e. no version may satisfy the range.
     pub(crate) fn new(lower: Bound<V>, upper: Bound<V>) -> Self {
         Self { lower, upper }
-    }
-}
-
-impl<V> RangeBounds<V> for VersionRange<V> {
-    fn start_bound(&self) -> Bound<&V> {
-        self.lower.as_ref()
-    }
-
-    fn end_bound(&self) -> Bound<&V> {
-        self.upper.as_ref()
     }
 }
 
@@ -179,6 +169,16 @@ impl VersionRange<VersionNumber> {
             "<=" => Self::new(Bound::Unbounded, Bound::Included(version)),
             _ => return None,
         })
+    }
+}
+
+impl<V> RangeBounds<V> for VersionRange<V> {
+    fn start_bound(&self) -> Bound<&V> {
+        self.lower.as_ref()
+    }
+
+    fn end_bound(&self) -> Bound<&V> {
+        self.upper.as_ref()
     }
 }
 

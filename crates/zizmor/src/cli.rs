@@ -560,24 +560,6 @@ pub(crate) enum CollectionMode {
 
 pub(crate) struct CollectionModeSet(HashSet<CollectionMode>);
 
-impl From<&[CliCollectionMode]> for CollectionModeSet {
-    fn from(modes: &[CliCollectionMode]) -> Self {
-        Self(
-            modes
-                .iter()
-                .map(|mode| match mode {
-                    CliCollectionMode::All => CollectionMode::All,
-                    CliCollectionMode::Default => CollectionMode::Default,
-                    CliCollectionMode::Workflows => CollectionMode::Workflows,
-                    CliCollectionMode::Actions => CollectionMode::Actions,
-                    CliCollectionMode::Dependabot => CollectionMode::Dependabot,
-                    CliCollectionMode::PreCommit => CollectionMode::PreCommit,
-                })
-                .collect(),
-        )
-    }
-}
-
 impl CollectionModeSet {
     /// Whether or not to collect the given kind of input.
     pub(crate) fn collects(&self, kind: InputKind) -> bool {
@@ -602,6 +584,24 @@ impl CollectionModeSet {
     /// Should we collect *only* workflows?
     pub(crate) fn workflows_only(&self) -> bool {
         self.0.len() == 1 && self.0.contains(&CollectionMode::Workflows)
+    }
+}
+
+impl From<&[CliCollectionMode]> for CollectionModeSet {
+    fn from(modes: &[CliCollectionMode]) -> Self {
+        Self(
+            modes
+                .iter()
+                .map(|mode| match mode {
+                    CliCollectionMode::All => CollectionMode::All,
+                    CliCollectionMode::Default => CollectionMode::Default,
+                    CliCollectionMode::Workflows => CollectionMode::Workflows,
+                    CliCollectionMode::Actions => CollectionMode::Actions,
+                    CliCollectionMode::Dependabot => CollectionMode::Dependabot,
+                    CliCollectionMode::PreCommit => CollectionMode::PreCommit,
+                })
+                .collect(),
+        )
     }
 }
 

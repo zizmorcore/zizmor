@@ -70,26 +70,6 @@ const THANKS: &[(&str, &str)] = &[
     ("Kusari", "https://kusari.dev"),
 ];
 
-#[instrument(skip_all)]
-async fn collect_inputs(
-    inputs: &[String],
-    options: &CollectionOptions,
-    gh_client: Option<&github::Client>,
-) -> Result<InputRegistry, CollectionError> {
-    let mut registry = InputRegistry::new();
-
-    // TODO: use tokio's JoinSet?
-    for input in inputs.iter() {
-        registry.register_group(input, options, gh_client).await?;
-    }
-
-    if registry.len() == 0 {
-        return Err(CollectionError::NoInputs);
-    }
-
-    Ok(registry)
-}
-
 /// Top-level errors.
 #[derive(Debug, Error)]
 enum Error {
@@ -124,6 +104,26 @@ enum Error {
     /// An error while performing fixes.
     #[error("failed to apply fixes")]
     Fix(#[source] anyhow::Error),
+}
+
+#[instrument(skip_all)]
+async fn collect_inputs(
+    inputs: &[String],
+    options: &CollectionOptions,
+    gh_client: Option<&github::Client>,
+) -> Result<InputRegistry, CollectionError> {
+    let mut registry = InputRegistry::new();
+
+    // TODO: use tokio's JoinSet?
+    for input in inputs.iter() {
+        registry.register_group(input, options, gh_client).await?;
+    }
+
+    if registry.len() == 0 {
+        return Err(CollectionError::NoInputs);
+    }
+
+    Ok(registry)
 }
 
 async fn run(app: &mut App) -> Result<ExitCode, Error> {
