@@ -2857,33 +2857,23 @@ once it's configured:
 
 Detects key generation commands that produce weak asymmetric keypairs.
 
-This audit produces three kinds of findings:
+This audit flags key generation commands that produce keypairs that are weaker than recommended
+by [CNSA 2.0].
 
-- In the default persona, it flags key generation commands that produce keys with less than
-  128 bits of symmetric-equivalent security.
-- In the pedantic persona, it flags key generation commands that produce keys with less than
-  192 bits of symmetric-equivalent security.
-- In the auditor persona, it flags key generation commands that produce keys that are not
-  "post-quantum," i.e. not resistant to a cryptographically relevant quantum computer.
+[CNSA 2.0]: https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF
 
-These symmetric equivalences are derived from [NIST SP 800-57 Part 1, Revision 6, IPD].
-
-[NIST SP 800-57 Part 1, Revision 6, IPD]: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf
+In particular, CNSA 2.0 discourages RSA with less than 3072 bits of modulus, as
+well as EC keys weaker than P-384.
 
 ### Remediation
 
-Depending on the use case and compatibility constraints, most users should
-either use keys with at least 128 bits of symmetric-equivalent security or use fully PQ-ready keys.
+Use a key generation command that produces keypairs meeting the CNSA 2.0 recommendations, such as:
 
-Some options:
+- RSA with at least 3072 bits of modulus
+- EC: P-384 or stronger (e.g., P-521)
 
-| Key | Symmetric-Equivalent Security | PQ-Ready |
-|---------|-------------------------------|----------|
-| P-384 | Approx. 128 bits | No |
-| P-521 | Approx. 128 bits | No |
-| RSA 3072 | Approx. 128 bits | No |
-| RSA 4096 | Approx. 140 bits | No |
-
+Ed25519 is not recommended because it provides a security level closer to P-256, i.e.
+below the CNSA 2.0 recommended security level for EC.
 
 [Dependabot]: https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/keeping-your-actions-up-to-date-with-dependabot
 

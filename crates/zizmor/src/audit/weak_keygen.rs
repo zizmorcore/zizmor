@@ -59,37 +59,18 @@ impl WeakKeygen {
                     }
                 }
 
-                // NOTE(ww): The personas here are currently somewhat subjective.
-                // The rough idea is to flag keys at or below (approximately) 112
-                // bits of symmetric security as weak under the "regular" persona,
-                // and below 128 bits of symmetric security as weak under the "pedantic" persona.
+                // NOTE(ww): This matches CNSA 2.0's recommended minimum key sizes,
+                // which (roughly) correspond to a 128-bit symmetric security level.
                 //
-                // These correspond to Table 4 in NIST SP 800-57 Part 1 Rev. 6, IPD
-                // (December 2025):
-                // https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r6.ipd.pdf
+                // See: <https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF>
                 match (key_type, key_length.map(|len| len.parse::<u64>())) {
-                    // Up to ~128 bits.
-                    (Some("rsa"), Some(Ok(len))) if len <= 3072 => Some(Persona::Regular),
-                    // Up to ~192 bits.
-                    (Some("rsa"), Some(Ok(len))) if len < 7680 => Some(Persona::Pedantic),
-                    // >=192 bits, but not PQ.
-                    (Some("rsa"), _) => Some(Persona::Auditor),
-                    // There are technically stronger DSA key sizes, but they are rarely used in practice,
-                    // and ssh-keygen itself only supports 1024-bit DSA keys (~80 bits symmetric).
+                    (Some("rsa"), Some(Ok(len))) if len < 3072 => Some(Persona::Regular),
                     (Some("dsa"), _) => Some(Persona::Regular),
-                    // Up to ~128 bits.
-                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len <= 256 => {
+                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len < 384 => {
                         Some(Persona::Regular)
                     }
-                    // Up to ~192 bits.
-                    (Some("ecdsa" | "ecdsa-sk"), Some(Ok(len))) if len <= 384 => {
-                        Some(Persona::Regular)
-                    }
-                    // >=192 bits, but not PQ.
-                    (Some("ecdsa" | "ecdsa-sk"), _) => Some(Persona::Auditor),
-                    // Ed25519 is ~128 bits symmetric.
+                    // Ed25519 is roughly equivalent to P256.
                     (Some("ed25519" | "ed25519-sk"), None) => Some(Persona::Regular),
-                    // TODO: Bother matching explicitly on mldsa hybrids?
                     _ => None,
                 }
             }

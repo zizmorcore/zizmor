@@ -4,7 +4,6 @@ use zizmor_dev::{Zizmor, input_under_test};
 fn test_weak_keygen() -> anyhow::Result<()> {
     insta::assert_snapshot!(
         Zizmor::cargo_bin()
-            .args(["--persona=pedantic"])
             .input(input_under_test("weak-keygen.yml"))
             .run()?,
         @r#"
