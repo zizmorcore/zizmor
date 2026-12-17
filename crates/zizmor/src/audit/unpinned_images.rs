@@ -28,8 +28,6 @@ use subfeature::Subfeature;
 
 use super::{Audit, AuditLoadError, audit_meta};
 
-pub(crate) struct UnpinnedImages;
-
 /// Represents some image reference, whether direct (i.e. literal) or
 /// indirect (i.e. an expression).
 enum Image<'doc> {
@@ -241,6 +239,8 @@ fn candidates_for_leaf<'doc>(
         _ => vec![ImageCandidate::opaque(location, vec![])],
     }
 }
+
+pub(crate) struct UnpinnedImages;
 
 impl UnpinnedImages {
     /// Collect every candidate image reference from a list of image

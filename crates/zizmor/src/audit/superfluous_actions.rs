@@ -10,8 +10,6 @@ use crate::{
     state::AuditState,
 };
 
-pub(crate) struct SuperfluousActions;
-
 #[allow(clippy::unwrap_used)]
 static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, Confidence)>> =
     LazyLock::new(|| {
@@ -123,6 +121,8 @@ static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, 
             ),
         ]
     });
+
+pub(crate) struct SuperfluousActions;
 
 impl SuperfluousActions {
     async fn process_step<'doc>(

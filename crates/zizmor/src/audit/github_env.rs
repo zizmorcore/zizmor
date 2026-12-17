@@ -22,16 +22,6 @@ static_regex!(
     r#"(?mi)^.+\s*>>?\s*"?%(?<destination>GITHUB_ENV|GITHUB_PATH)%"?.*$"#
 );
 
-pub(crate) struct GitHubEnv {
-    bash: Language,
-
-    // cached queries
-    bash_redirect_query: utils::SpannedQuery,
-    bash_pipeline_query: utils::SpannedQuery,
-    pwsh_redirect_query: utils::SpannedQuery,
-    pwsh_pipeline_query: utils::SpannedQuery,
-}
-
 const BASH_REDIRECT_QUERY: &str = r#"
 (redirected_statement
  (
@@ -110,6 +100,16 @@ const PWSH_PIPELINE_QUERY: &str = r#"
   (#match? @destination "(?i)ENV:GITHUB_ENV|ENV:GITHUB_PATH")
 ) @span
 "#;
+
+pub(crate) struct GitHubEnv {
+    bash: Language,
+
+    // cached queries
+    bash_redirect_query: utils::SpannedQuery,
+    bash_pipeline_query: utils::SpannedQuery,
+    pwsh_redirect_query: utils::SpannedQuery,
+    pwsh_pipeline_query: utils::SpannedQuery,
+}
 
 impl GitHubEnv {
     fn bash_echo_arg_is_safe(&self, arg: &QueryCapture<'_>) -> bool {
