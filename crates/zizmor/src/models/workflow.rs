@@ -473,8 +473,8 @@ impl<'doc, T: JobCommon<'doc>> Locatable<'doc> for T {
                 .location()
                 .annotated("this job")
                 .with_keys(["jobs".into(), self.id().into()])
-                .key_only()
         }
+        .key_only()
     }
 }
 
@@ -594,8 +594,12 @@ impl<'doc> Locatable<'doc> for Step<'doc> {
         } else if self.id().is_some() {
             self.location().with_keys(["id".into()])
         } else {
-            self.location()
+            match self.inner {
+                StepInner::Uses(_) => self.location().with_keys(["uses".into()]),
+                StepInner::Run(_) => self.location().with_keys(["run".into()]),
+            }
         }
+        .key_only()
     }
 }
 

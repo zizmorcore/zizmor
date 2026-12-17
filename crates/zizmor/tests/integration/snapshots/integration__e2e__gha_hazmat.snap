@@ -223,7 +223,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:22:17
    |
 20 |       - name: vulnerable-1
-   |         ------------------ this step
+   |         ---- this step
 21 |         run: echo hello
 22 |         if: ${{ github.actor == 'dependabot[bot]' }}
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -235,7 +235,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:26:17
    |
 24 |       - name: vulnerable-2
-   |         ------------------ this step
+   |         ---- this step
 25 |         run: echo hello
 26 |         if: ${{ github.actor == 'dependabot[bot]' && github.repository == 'example/example' }}
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -247,7 +247,7 @@ error[bot-conditions]: spoofable bot actor check
   --> .github/workflows/bot-conditions.yml:30:13
    |
 28 |       - name: vulnerable-3
-   |         ------------------ this step
+   |         ---- this step
 29 |         run: echo hello
 30 |         if: github.actor == 'renovate[bot]'
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actor context may be spoofable
@@ -306,10 +306,10 @@ warning[excessive-permissions]: overly broad permissions
 info[use-trusted-publishing]: prefer trusted publishing for authentication
   --> .github/workflows/cache-poisoning.yml:58:14
    |
+57 |       - name: Publish on crates.io
+   |         ---- this step
 58 |         run: cargo publish --token ${{ secrets.CRATESIO_PUBLISH_TOKEN }}
-   |         ---  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
-   |         |
-   |         this step
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this command
    |
    = note: audit confidence → High
 

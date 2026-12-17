@@ -12,13 +12,10 @@ fn test_regular_persona() -> anyhow::Result<()> {
     error[impostor-commit]: commit with no history in referenced repository
       --> @@INPUT@@:29:15
        |
-    29 |         - uses: actions/checkout@c7d749a2d57b4b375d1ebcd17cfbfb60c676f18e
-       |           -     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ uses a commit that doesn't belong to the specified org/repo
-       |  _________|
-       | |
-    30 | |         with:
-    31 | |           persist-credentials: false
-       | |____________________________________- this step
+    29 |       - uses: actions/checkout@c7d749a2d57b4b375d1ebcd17cfbfb60c676f18e
+       |         ----  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ uses a commit that doesn't belong to the specified org/repo
+       |         |
+       |         this step
        |
        = note: audit confidence → High
 
@@ -59,7 +56,7 @@ fn test_pre_commit() -> anyhow::Result<()> {
      --> @@INPUT@@:4:5
       |
     3 |   - repo: https://github.com/actions/checkout
-      |     ----------------------------------------- this repo
+      |     ---- this repo
     4 |     rev: c7d749a2d57b4b375d1ebcd17cfbfb60c676f18e
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ uses a commit that doesn't belong to the specified org/repo
       |

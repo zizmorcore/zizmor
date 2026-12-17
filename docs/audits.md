@@ -2847,6 +2847,34 @@ once it's configured:
     See: [Trusted publishing for nuget.org]
 </div>
 
+## `weak-keygen`
+
+| Type     | Examples                     | Introduced in | Works offline  | Auto-fixes available | Configurable |
+|----------|------------------------------|---------------|----------------|--------------------| ---------------|
+| Workflow, Action  | [weak-keygen.yml] | v1.34.0        | ✅             | ❌                 | ❌  |
+
+[weak-keygen.yml]: https://github.com/zizmorcore/zizmor/blob/main/crates/zizmor/tests/integration/test-data/weak-keygen.yml
+
+Detects key generation commands that produce weak asymmetric keypairs.
+
+This audit flags key generation commands that produce keypairs that are weaker than recommended
+by [CNSA 2.0].
+
+[CNSA 2.0]: https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF
+
+In particular, CNSA 2.0 discourages RSA with less than 3072 bits of modulus, as
+well as EC keys weaker than P-384.
+
+### Remediation
+
+Use a key generation command that produces keypairs meeting the CNSA 2.0 recommendations, such as:
+
+- RSA with at least 3072 bits of modulus
+- EC: P-384 or stronger (e.g., P-521)
+
+Ed25519 is not recommended because it provides a security level closer to P-256, i.e.
+below the CNSA 2.0 recommended security level for EC.
+
 [Dependabot]: https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/keeping-your-actions-up-to-date-with-dependabot
 
 [Renovate]: https://docs.renovatebot.com/modules/manager/github-actions/

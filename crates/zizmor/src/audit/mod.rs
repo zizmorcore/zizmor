@@ -62,6 +62,7 @@ pub(crate) mod unsound_condition;
 pub(crate) mod unsound_contains;
 pub(crate) mod unsound_ternary;
 pub(crate) mod use_trusted_publishing;
+pub(crate) mod weak_keygen;
 
 #[derive(Debug)]
 pub(crate) enum AuditInput {

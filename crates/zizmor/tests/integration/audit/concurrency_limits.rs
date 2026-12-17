@@ -33,7 +33,7 @@ fn test_missing() -> anyhow::Result<()> {
       | ^^^^^^^^ workflow is missing concurrency setting
     ...
     7 |     name: some-job
-      |     -------------- job affected by missing workflow concurrency
+      |     ---- job affected by missing workflow concurrency
       |
       = note: audit confidence → High
 
@@ -96,7 +96,7 @@ fn test_jobs_missing_no_cancel() -> anyhow::Result<()> {
        | ^^^^^^^^ workflow is missing concurrency setting
     ...
     14 |     name: job-2
-       |     ----------- job affected by missing workflow concurrency
+       |     ---- job affected by missing workflow concurrency
        |
        = note: audit confidence → High
 

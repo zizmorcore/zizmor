@@ -168,7 +168,7 @@ help[concurrency-limits]: insufficient job-level concurrency limits
    | |_________________________^ workflow is missing concurrency setting
 ...
 25 |       name: Analyze
-   |       ------------- job affected by missing workflow concurrency
+   |       ---- job affected by missing workflow concurrency
    |
    = note: audit confidence → High
 
@@ -352,7 +352,7 @@ help[concurrency-limits]: insufficient job-level concurrency limits
    | |___________________^ workflow is missing concurrency setting
 ...
 14 |       name: Zizmor
-   |       ------------ job affected by missing workflow concurrency
+   |       ---- job affected by missing workflow concurrency
    |
    = note: audit confidence → High
 

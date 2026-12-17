@@ -15,7 +15,7 @@ use serde::{
 use thiserror::Error;
 
 #[cfg(feature = "schema")]
-pub mod schema;
+pub(crate) mod schema;
 
 use crate::{
     App, CollectionOptions,

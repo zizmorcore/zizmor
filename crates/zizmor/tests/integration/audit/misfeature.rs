@@ -71,7 +71,7 @@ fn test_issue_1414_repro() -> anyhow::Result<()> {
        |         ^^^^^^^^^^ job default shell defined here
     14 |     steps:
     15 |       - name: say hi
-       |         ------------ Windows CMD shell limits analysis
+       |         ---- Windows CMD shell limits analysis
        |
        = note: audit confidence → High
        = tip: use 'shell: pwsh' or 'shell: bash' for improved analysis
@@ -93,7 +93,7 @@ fn test_issue_1414_repro() -> anyhow::Result<()> {
        |     ^^^^^^^^^^ workflow default shell defined here
     ...
     16 |       - name: say hi
-       |         ------------ Windows CMD shell limits analysis
+       |         ---- Windows CMD shell limits analysis
        |
        = note: audit confidence → High
        = tip: use 'shell: pwsh' or 'shell: bash' for improved analysis

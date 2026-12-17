@@ -87,6 +87,7 @@ impl AuditRegistry {
         register_audit!(audit::insecure_url_scheme::InsecureURLScheme);
         register_audit!(audit::self_repository::SelfRepository);
         register_audit!(audit::dangerous_checkout::DangerousCheckout);
+        register_audit!(audit::weak_keygen::WeakKeygen);
 
         Ok(registry)
     }

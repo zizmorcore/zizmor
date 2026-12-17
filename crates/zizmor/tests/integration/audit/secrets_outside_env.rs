@@ -13,8 +13,8 @@ fn test_secrets_outside_env() -> Result<()> {
     warning[secrets-outside-env]: secrets referenced without a dedicated environment
       --> @@INPUT@@:20:20
        |
-    12 |   test:
-       |   ---- this job
+    13 |     name: test
+       |     ---- this job
     ...
     20 |           FOO: ${{ secrets.FOO }}
        |                    ^^^^^^^^^^^ secret is accessed outside of a dedicated environment
@@ -66,8 +66,8 @@ fn test_config_allow_none() -> Result<()> {
     warning[secrets-outside-env]: secrets referenced without a dedicated environment
       --> @@INPUT@@:20:30
        |
-    12 |   test:
-       |   ---- this job
+    13 |     name: test
+       |     ---- this job
     ...
     20 |           NOT_SO_SECRET: ${{ secrets.NOT_SO_SECRET }}
        |                              ^^^^^^^^^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
@@ -77,8 +77,8 @@ fn test_config_allow_none() -> Result<()> {
     warning[secrets-outside-env]: secrets referenced without a dedicated environment
       --> @@INPUT@@:25:30
        |
-    12 |   test:
-       |   ---- this job
+    13 |     name: test
+       |     ---- this job
     ...
     25 |           NOT_SO_SECRET: ${{ secrets.not_so_secret }}
        |                              ^^^^^^^^^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
@@ -88,8 +88,8 @@ fn test_config_allow_none() -> Result<()> {
     warning[secrets-outside-env]: secrets referenced without a dedicated environment
       --> @@INPUT@@:30:30
        |
-    12 |   test:
-       |   ---- this job
+    13 |     name: test
+       |     ---- this job
     ...
     30 |           NOT_SO_SECRET: ${{ secrets['not_so_secret'] }}
        |                              ^^^^^^^^^^^^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
@@ -99,8 +99,8 @@ fn test_config_allow_none() -> Result<()> {
     warning[secrets-outside-env]: secrets referenced without a dedicated environment
       --> @@INPUT@@:35:35
        |
-    12 |   test:
-       |   ---- this job
+    13 |     name: test
+       |     ---- this job
     ...
     35 |           ALSO_NOT_SO_SECRET: ${{ secrets.ALSO_NOT_SO_SECRET }}
        |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
@@ -125,8 +125,8 @@ fn test_config_allow_one() -> Result<()> {
     warning[secrets-outside-env]: secrets referenced without a dedicated environment
       --> @@INPUT@@:35:35
        |
-    12 |   test:
-       |   ---- this job
+    13 |     name: test
+       |     ---- this job
     ...
     35 |           ALSO_NOT_SO_SECRET: ${{ secrets.ALSO_NOT_SO_SECRET }}
        |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^ secret is accessed outside of a dedicated environment
