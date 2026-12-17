@@ -93,6 +93,7 @@ jobs:
   refresh-codeql-injection-sinks:
     name: Refresh CodeQL injection sinks 🚰
     runs-on: ubuntu-latest
+    if: ${{ github.repository_owner == 'zizmorcore' }}
 
     permissions:
       contents: write # for creating branches
