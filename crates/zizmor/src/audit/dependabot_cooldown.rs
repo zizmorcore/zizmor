@@ -9,12 +9,6 @@ use crate::{
 use github_actions_models::dependabot::v2::PackageEcosystem;
 use yamlpatch::{Op, Patch};
 
-audit_meta!(
-    DependabotCooldown,
-    "dependabot-cooldown",
-    "insufficient cooldown in Dependabot updates"
-);
-
 pub(crate) struct DependabotCooldown;
 
 impl DependabotCooldown {
@@ -140,6 +134,12 @@ impl DependabotCooldown {
         }
     }
 }
+
+audit_meta!(
+    DependabotCooldown,
+    "dependabot-cooldown",
+    "insufficient cooldown in Dependabot updates"
+);
 
 #[async_trait::async_trait]
 impl Audit for DependabotCooldown {

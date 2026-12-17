@@ -51,12 +51,6 @@ static ORG_ONLY_PERMISSIONS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
 
 pub(crate) struct GitHubApp;
 
-audit_meta!(
-    GitHubApp,
-    "github-app",
-    "dangerous use of GitHub App tokens"
-);
-
 impl GitHubApp {
     /// Test whether the given `permissions` are a subset of [`ORG_ONLY_PERMISSIONS`].
     fn permissions_are_org_only(permissions: &HashSet<&str>) -> bool {
@@ -228,6 +222,12 @@ impl GitHubApp {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    GitHubApp,
+    "github-app",
+    "dangerous use of GitHub App tokens"
+);
 
 #[async_trait::async_trait]
 impl Audit for GitHubApp {

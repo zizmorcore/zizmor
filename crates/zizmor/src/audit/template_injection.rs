@@ -41,12 +41,6 @@ use yamlpatch::{Op, Patch};
 
 pub(crate) struct TemplateInjection;
 
-audit_meta!(
-    TemplateInjection,
-    "template-injection",
-    "code injection via template expansion"
-);
-
 #[allow(clippy::unwrap_used)]
 static ACTION_INJECTION_SINKS: LazyLock<Vec<(RepositoryUsesPattern, Vec<&str>)>> =
     LazyLock::new(|| {
@@ -611,6 +605,12 @@ impl TemplateInjection {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    TemplateInjection,
+    "template-injection",
+    "code injection via template expansion"
+);
 
 #[async_trait::async_trait]
 impl Audit for TemplateInjection {

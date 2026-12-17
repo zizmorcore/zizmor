@@ -151,12 +151,6 @@ pub(crate) struct TyposquatUses {
     client: Option<Client>,
 }
 
-audit_meta!(
-    TyposquatUses,
-    "typosquat-uses",
-    "repository reference resembles a popular repository"
-);
-
 impl TyposquatUses {
     async fn uses_is_typosquat<'doc>(
         &self,
@@ -196,6 +190,12 @@ impl TyposquatUses {
         Some((finding.confidence(confidence), annotation))
     }
 }
+
+audit_meta!(
+    TyposquatUses,
+    "typosquat-uses",
+    "repository reference resembles a popular repository"
+);
 
 #[async_trait::async_trait]
 impl Audit for TyposquatUses {

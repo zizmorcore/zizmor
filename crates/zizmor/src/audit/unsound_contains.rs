@@ -32,52 +32,6 @@ const USER_CONTROLLABLE_CONTEXTS: &[&str] = &[
 
 pub(crate) struct UnsoundContains;
 
-audit_meta!(
-    UnsoundContains,
-    "unsound-contains",
-    "unsound contains condition"
-);
-
-#[async_trait::async_trait]
-impl Audit for UnsoundContains {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_normal_job<'w>(
-        &self,
-        job: &super::NormalJob<'w>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<super::Finding<'w>>, AuditError> {
-        let conditions = job.conditions().filter_map(|(cond, loc)| {
-            if let If::Expr(expr) = cond {
-                Some((expr.as_str(), loc))
-            } else {
-                None
-            }
-        });
-
-        conditions
-            .flat_map(|(expr, loc)| {
-                Self::unsound_contains(expr).into_iter().map(move |(severity, context)| {
-                    Self::finding()
-                        .severity(severity)
-                        .confidence(Confidence::High)
-                        .add_location(
-                            loc.with_keys(["if".into()])
-                                .primary()
-                                .annotated(format!("contains(..) condition can be bypassed if attacker can control '{context}'")),
-                        )
-                        .build(job)
-                })
-            })
-            .collect()
-    }
-}
-
 impl UnsoundContains {
     fn walk_tree_for_unsound_contains<'a>(
         expr: &'a SpannedExpr,
@@ -142,6 +96,52 @@ impl UnsoundContains {
                     Severity::Informational
                 };
                 (severity, raw_ctx.into())
+            })
+            .collect()
+    }
+}
+
+audit_meta!(
+    UnsoundContains,
+    "unsound-contains",
+    "unsound contains condition"
+);
+
+#[async_trait::async_trait]
+impl Audit for UnsoundContains {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_normal_job<'w>(
+        &self,
+        job: &super::NormalJob<'w>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<super::Finding<'w>>, AuditError> {
+        let conditions = job.conditions().filter_map(|(cond, loc)| {
+            if let If::Expr(expr) = cond {
+                Some((expr.as_str(), loc))
+            } else {
+                None
+            }
+        });
+
+        conditions
+            .flat_map(|(expr, loc)| {
+                Self::unsound_contains(expr).into_iter().map(move |(severity, context)| {
+                    Self::finding()
+                        .severity(severity)
+                        .confidence(Confidence::High)
+                        .add_location(
+                            loc.with_keys(["if".into()])
+                                .primary()
+                                .annotated(format!("contains(..) condition can be bypassed if attacker can control '{context}'")),
+                        )
+                        .build(job)
+                })
             })
             .collect()
     }

@@ -16,12 +16,6 @@ use crate::{
     state::AuditState,
 };
 
-audit_meta!(
-    SelfRepository,
-    "self-repository",
-    "use GitHub's dedicated self-repository syntax"
-);
-
 pub(crate) struct SelfRepository;
 
 impl SelfRepository {
@@ -76,6 +70,12 @@ impl SelfRepository {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    SelfRepository,
+    "self-repository",
+    "use GitHub's dedicated self-repository syntax"
+);
 
 #[async_trait::async_trait]
 impl Audit for SelfRepository {

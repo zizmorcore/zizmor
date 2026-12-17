@@ -36,13 +36,112 @@ static KNOWN_PERMISSIONS: LazyLock<HashMap<&str, Severity>> = LazyLock::new(|| {
     .into()
 });
 
+pub(crate) struct ExcessivePermissions;
+
+impl ExcessivePermissions {
+    fn check_workflow_permissions<'a>(
+        &self,
+        permissions: &'a Permissions,
+        location: SymbolicLocation<'a>,
+    ) -> Vec<(Severity, Confidence, SymbolicLocation<'a>)> {
+        let mut results = vec![];
+
+        match &permissions {
+            Permissions::Base(base) => match base {
+                BasePermission::Default => results.push((
+                    Severity::Medium,
+                    Confidence::Medium,
+                    location.annotated("default permissions used due to no permissions: block"),
+                )),
+                BasePermission::ReadAll => results.push((
+                    Severity::Medium,
+                    Confidence::High,
+                    location
+                        .with_keys(["permissions".into()])
+                        .annotated("uses read-all permissions"),
+                )),
+                BasePermission::WriteAll => results.push((
+                    Severity::High,
+                    Confidence::High,
+                    location
+                        .with_keys(["permissions".into()])
+                        .annotated("uses write-all permissions"),
+                )),
+            },
+            Permissions::Explicit(perms) => {
+                for (name, perm) in perms {
+                    if *perm != Permission::Write {
+                        continue;
+                    }
+
+                    let severity = KNOWN_PERMISSIONS.get(name.as_str()).unwrap_or_else(|| {
+                        tracing::warn!("unknown permission: {name}");
+
+                        &Severity::Medium
+                    });
+
+                    results.push((
+                        *severity,
+                        Confidence::High,
+                        location
+                            .with_keys(["permissions".into(), name.as_str().into()])
+                            .annotated(format!(
+                                "{name}: write is overly broad at the workflow level"
+                            )),
+                    ));
+                }
+            }
+        }
+
+        results
+    }
+
+    fn check_job_permissions<'a>(
+        &self,
+        permissions: &Permissions,
+        explicit_parent_permissions: bool,
+        location: SymbolicLocation<'a>,
+    ) -> Option<(Severity, Confidence, SymbolicLocation<'a>)> {
+        match permissions {
+            Permissions::Base(base) => match base {
+                // The job has no explicit permissions, meaning it gets
+                // the default $GITHUB_TOKEN *if* the workflow doesn't
+                // set any permissions.
+                BasePermission::Default if !explicit_parent_permissions => Some((
+                    Severity::Medium,
+                    Confidence::Medium,
+                    location.annotated("default permissions used due to no permissions: block"),
+                )),
+                BasePermission::Default => None,
+                BasePermission::ReadAll => Some((
+                    Severity::Medium,
+                    Confidence::High,
+                    location
+                        .with_keys(["permissions".into()])
+                        .annotated("uses read-all permissions"),
+                )),
+                BasePermission::WriteAll => Some((
+                    Severity::High,
+                    Confidence::High,
+                    location
+                        .with_keys(["permissions".into()])
+                        .annotated("uses write-all permissions"),
+                )),
+            },
+            // In the general case, it's impossible to tell whether a job-level
+            // permission block is over-scoped.
+            // TODO: We could in theory refine this by collecting minimum permission
+            // sets for common actions, but that might be overkill.
+            Permissions::Explicit(_) => None,
+        }
+    }
+}
+
 audit_meta!(
     ExcessivePermissions,
     "excessive-permissions",
     "overly broad permissions"
 );
-
-pub(crate) struct ExcessivePermissions;
 
 #[async_trait::async_trait]
 impl Audit for ExcessivePermissions {
@@ -144,104 +243,5 @@ impl Audit for ExcessivePermissions {
         }
 
         Ok(findings)
-    }
-}
-
-impl ExcessivePermissions {
-    fn check_workflow_permissions<'a>(
-        &self,
-        permissions: &'a Permissions,
-        location: SymbolicLocation<'a>,
-    ) -> Vec<(Severity, Confidence, SymbolicLocation<'a>)> {
-        let mut results = vec![];
-
-        match &permissions {
-            Permissions::Base(base) => match base {
-                BasePermission::Default => results.push((
-                    Severity::Medium,
-                    Confidence::Medium,
-                    location.annotated("default permissions used due to no permissions: block"),
-                )),
-                BasePermission::ReadAll => results.push((
-                    Severity::Medium,
-                    Confidence::High,
-                    location
-                        .with_keys(["permissions".into()])
-                        .annotated("uses read-all permissions"),
-                )),
-                BasePermission::WriteAll => results.push((
-                    Severity::High,
-                    Confidence::High,
-                    location
-                        .with_keys(["permissions".into()])
-                        .annotated("uses write-all permissions"),
-                )),
-            },
-            Permissions::Explicit(perms) => {
-                for (name, perm) in perms {
-                    if *perm != Permission::Write {
-                        continue;
-                    }
-
-                    let severity = KNOWN_PERMISSIONS.get(name.as_str()).unwrap_or_else(|| {
-                        tracing::warn!("unknown permission: {name}");
-
-                        &Severity::Medium
-                    });
-
-                    results.push((
-                        *severity,
-                        Confidence::High,
-                        location
-                            .with_keys(["permissions".into(), name.as_str().into()])
-                            .annotated(format!(
-                                "{name}: write is overly broad at the workflow level"
-                            )),
-                    ));
-                }
-            }
-        }
-
-        results
-    }
-
-    fn check_job_permissions<'a>(
-        &self,
-        permissions: &Permissions,
-        explicit_parent_permissions: bool,
-        location: SymbolicLocation<'a>,
-    ) -> Option<(Severity, Confidence, SymbolicLocation<'a>)> {
-        match permissions {
-            Permissions::Base(base) => match base {
-                // The job has no explicit permissions, meaning it gets
-                // the default $GITHUB_TOKEN *if* the workflow doesn't
-                // set any permissions.
-                BasePermission::Default if !explicit_parent_permissions => Some((
-                    Severity::Medium,
-                    Confidence::Medium,
-                    location.annotated("default permissions used due to no permissions: block"),
-                )),
-                BasePermission::Default => None,
-                BasePermission::ReadAll => Some((
-                    Severity::Medium,
-                    Confidence::High,
-                    location
-                        .with_keys(["permissions".into()])
-                        .annotated("uses read-all permissions"),
-                )),
-                BasePermission::WriteAll => Some((
-                    Severity::High,
-                    Confidence::High,
-                    location
-                        .with_keys(["permissions".into()])
-                        .annotated("uses write-all permissions"),
-                )),
-            },
-            // In the general case, it's impossible to tell whether a job-level
-            // permission block is over-scoped.
-            // TODO: We could in theory refine this by collecting minimum permission
-            // sets for common actions, but that might be overkill.
-            Permissions::Explicit(_) => None,
-        }
     }
 }

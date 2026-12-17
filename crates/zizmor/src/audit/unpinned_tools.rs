@@ -74,12 +74,6 @@ static KNOWN_UNPINNED_TOOLS_ACTIONS: LazyLock<Vec<ActionCoordinate>> = LazyLock:
 
 pub(crate) struct UnpinnedTools;
 
-audit_meta!(
-    UnpinnedTools,
-    "unpinned-tools",
-    "action installs an unpinned external tool"
-);
-
 impl UnpinnedTools {
     fn process_step<'doc>(
         &self,
@@ -194,6 +188,12 @@ impl UnpinnedTools {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    UnpinnedTools,
+    "unpinned-tools",
+    "action installs an unpinned external tool"
+);
 
 #[async_trait::async_trait]
 impl Audit for UnpinnedTools {

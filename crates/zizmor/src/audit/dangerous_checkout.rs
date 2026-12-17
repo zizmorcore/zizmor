@@ -30,12 +30,6 @@ static UNSAFE_ACTIONS_CHECKOUT: LazyLock<ActionCoordinate> =
 
 pub(crate) struct DangerousCheckout;
 
-audit_meta!(
-    DangerousCheckout,
-    "dangerous-checkout",
-    "unsafe Git checkout"
-);
-
 impl DangerousCheckout {
     async fn process_step<'doc>(
         &self,
@@ -103,6 +97,12 @@ impl DangerousCheckout {
         ])
     }
 }
+
+audit_meta!(
+    DangerousCheckout,
+    "dangerous-checkout",
+    "unsafe Git checkout"
+);
 
 #[async_trait::async_trait]
 impl Audit for DangerousCheckout {

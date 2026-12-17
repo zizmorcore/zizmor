@@ -24,12 +24,6 @@ pub(crate) struct Artipacked {
     client: Option<Client>,
 }
 
-audit_meta!(
-    Artipacked,
-    "artipacked",
-    "credential persistence through GitHub Actions artifacts"
-);
-
 impl Artipacked {
     /// Determines if an `actions/checkout` usage is version 6 or higher.
     ///
@@ -257,6 +251,12 @@ impl Artipacked {
         }
     }
 }
+
+audit_meta!(
+    Artipacked,
+    "artipacked",
+    "credential persistence through GitHub Actions artifacts"
+);
 
 #[async_trait::async_trait]
 impl Audit for Artipacked {

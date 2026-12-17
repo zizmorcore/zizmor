@@ -15,12 +15,6 @@ static ACTIONS_LABELER: LazyLock<ActionCoordinate> =
 
 pub(crate) struct DangerousTriggers;
 
-audit_meta!(
-    DangerousTriggers,
-    "dangerous-triggers",
-    "use of fundamentally insecure workflow trigger"
-);
-
 impl DangerousTriggers {
     /// Tests whether the given workflow is (1) a single job, (2) that single job has a single
     /// step, and (3) that single step matches the given action coordinate.
@@ -35,6 +29,12 @@ impl DangerousTriggers {
         }
     }
 }
+
+audit_meta!(
+    DangerousTriggers,
+    "dangerous-triggers",
+    "use of fundamentally insecure workflow trigger"
+);
 
 #[async_trait::async_trait]
 impl Audit for DangerousTriggers {

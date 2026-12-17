@@ -31,12 +31,6 @@ pub(crate) struct RefConfusion {
     client: git::Client,
 }
 
-audit_meta!(
-    RefConfusion,
-    "ref-confusion",
-    "git ref for action with ambiguous ref type"
-);
-
 impl RefConfusion {
     async fn confusable(&self, uses: impl Into<RepoRef<'_>>) -> Result<bool, AuditError> {
         let uses = uses.into();
@@ -69,6 +63,12 @@ impl RefConfusion {
                 .any(|tag| tag.name() == name)
     }
 }
+
+audit_meta!(
+    RefConfusion,
+    "ref-confusion",
+    "git ref for action with ambiguous ref type"
+);
 
 #[async_trait::async_trait]
 impl Audit for RefConfusion {

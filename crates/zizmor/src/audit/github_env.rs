@@ -32,8 +32,6 @@ pub(crate) struct GitHubEnv {
     pwsh_pipeline_query: utils::SpannedQuery,
 }
 
-audit_meta!(GitHubEnv, "github-env", "dangerous use of environment file");
-
 const BASH_REDIRECT_QUERY: &str = r#"
 (redirected_statement
  (
@@ -342,6 +340,8 @@ impl GitHubEnv {
         }
     }
 }
+
+audit_meta!(GitHubEnv, "github-env", "dangerous use of environment file");
 
 #[async_trait::async_trait]
 impl Audit for GitHubEnv {

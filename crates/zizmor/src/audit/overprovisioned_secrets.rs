@@ -19,6 +19,55 @@ use super::{Audit, AuditInput, AuditLoadError, AuditState, audit_meta};
 
 pub(crate) struct OverprovisionedSecrets;
 
+impl OverprovisionedSecrets {
+    fn secrets_expansions(expr: &SpannedExpr) -> Vec<()> {
+        let mut results = vec![];
+
+        match &expr.inner {
+            Expr::Call(Call { func, args }) => {
+                // TODO: Consider any function call that accepts bare `secrets`
+                // to be a finding? Are there any other functions that users
+                // would plausibly call with the entire `secrets` object?
+                if matches!(func, Function::ToJSON)
+                    && args.iter().any(
+                        |arg| matches!(arg.deref(), Expr::Context(ctx) if ctx.matches("secrets")),
+                    )
+                {
+                    results.push(());
+                } else {
+                    results.extend(args.iter().flat_map(Self::secrets_expansions));
+                }
+            }
+            Expr::Index(expr) => results.extend(Self::secrets_expansions(expr)),
+            Expr::Context(ctx) => {
+                match ctx.parts.as_slice() {
+                    // Look for `secrets[...]` accesses where the index component
+                    // is not a literal.
+                    [
+                        SpannedExpr {
+                            inner: Expr::Identifier(ident),
+                            ..
+                        },
+                        SpannedExpr {
+                            inner: Expr::Index(idx),
+                            ..
+                        },
+                    ] if ident == "secrets" && !idx.is_literal() => results.push(()),
+                    _ => results.extend(ctx.parts.iter().flat_map(Self::secrets_expansions)),
+                }
+            }
+            Expr::BinExpr(BinExpr { lhs, op: _, rhs }) => {
+                results.extend(Self::secrets_expansions(lhs));
+                results.extend(Self::secrets_expansions(rhs));
+            }
+            Expr::UnExpr { op: _, expr } => results.extend(Self::secrets_expansions(expr)),
+            _ => (),
+        }
+
+        results
+    }
+}
+
 audit_meta!(
     OverprovisionedSecrets,
     "overprovisioned-secrets",
@@ -72,55 +121,6 @@ impl Audit for OverprovisionedSecrets {
         findings.len();
 
         Ok(findings)
-    }
-}
-
-impl OverprovisionedSecrets {
-    fn secrets_expansions(expr: &SpannedExpr) -> Vec<()> {
-        let mut results = vec![];
-
-        match &expr.inner {
-            Expr::Call(Call { func, args }) => {
-                // TODO: Consider any function call that accepts bare `secrets`
-                // to be a finding? Are there any other functions that users
-                // would plausibly call with the entire `secrets` object?
-                if matches!(func, Function::ToJSON)
-                    && args.iter().any(
-                        |arg| matches!(arg.deref(), Expr::Context(ctx) if ctx.matches("secrets")),
-                    )
-                {
-                    results.push(());
-                } else {
-                    results.extend(args.iter().flat_map(Self::secrets_expansions));
-                }
-            }
-            Expr::Index(expr) => results.extend(Self::secrets_expansions(expr)),
-            Expr::Context(ctx) => {
-                match ctx.parts.as_slice() {
-                    // Look for `secrets[...]` accesses where the index component
-                    // is not a literal.
-                    [
-                        SpannedExpr {
-                            inner: Expr::Identifier(ident),
-                            ..
-                        },
-                        SpannedExpr {
-                            inner: Expr::Index(idx),
-                            ..
-                        },
-                    ] if ident == "secrets" && !idx.is_literal() => results.push(()),
-                    _ => results.extend(ctx.parts.iter().flat_map(Self::secrets_expansions)),
-                }
-            }
-            Expr::BinExpr(BinExpr { lhs, op: _, rhs }) => {
-                results.extend(Self::secrets_expansions(lhs));
-                results.extend(Self::secrets_expansions(rhs));
-            }
-            Expr::UnExpr { op: _, expr } => results.extend(Self::secrets_expansions(expr)),
-            _ => (),
-        }
-
-        results
     }
 }
 

@@ -11,34 +11,6 @@ use crate::{
 
 pub(crate) struct WeakKeygen;
 
-audit_meta!(WeakKeygen, "weak-keygen", "weak key generation");
-
-#[async_trait::async_trait]
-impl Audit for WeakKeygen {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_step<'doc>(
-        &self,
-        step: &crate::models::workflow::Step<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step)
-    }
-
-    async fn audit_composite_step<'doc>(
-        &self,
-        step: &crate::models::action::CompositeStep<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step)
-    }
-}
-
 impl WeakKeygen {
     fn is_weak_keygen_command<'doc>(
         cmd: &'doc str,
@@ -173,5 +145,33 @@ impl WeakKeygen {
         }
 
         Ok(findings)
+    }
+}
+
+audit_meta!(WeakKeygen, "weak-keygen", "weak key generation");
+
+#[async_trait::async_trait]
+impl Audit for WeakKeygen {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_step<'doc>(
+        &self,
+        step: &crate::models::workflow::Step<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        self.process_step(step)
+    }
+
+    async fn audit_composite_step<'doc>(
+        &self,
+        step: &crate::models::action::CompositeStep<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        self.process_step(step)
     }
 }

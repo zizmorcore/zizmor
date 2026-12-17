@@ -18,6 +18,42 @@ use super::{Audit, AuditLoadError, AuditState, audit_meta};
 
 pub(crate) struct UnredactedSecrets;
 
+impl UnredactedSecrets {
+    fn secret_leakages(expr: &SpannedExpr) -> Vec<()> {
+        let mut results = vec![];
+
+        // We're looking for patterns like `fromJSON(secrets.foo)`,
+        // since these mutate the secret value (e.g. by JSON decoding it)
+        // and therefore bypass GitHub's redaction mechanism.
+
+        match expr.deref() {
+            Expr::Call(Call { func, args }) => {
+                if matches!(func, Function::FromJSON)
+                    && args.iter().any(
+                        |arg| matches!(arg.deref(), Expr::Context(ctx) if ctx.child_of("secrets")),
+                    )
+                {
+                    results.push(());
+                } else {
+                    results.extend(args.iter().flat_map(Self::secret_leakages));
+                }
+            }
+            Expr::Index(expr) => results.extend(Self::secret_leakages(expr)),
+            Expr::Context(Context { parts }) => {
+                results.extend(parts.iter().flat_map(Self::secret_leakages))
+            }
+            Expr::BinExpr(BinExpr { lhs, op: _, rhs }) => {
+                results.extend(Self::secret_leakages(lhs));
+                results.extend(Self::secret_leakages(rhs));
+            }
+            Expr::UnExpr { op: _, expr } => results.extend(Self::secret_leakages(expr)),
+            _ => (),
+        }
+
+        results
+    }
+}
+
 audit_meta!(
     UnredactedSecrets,
     "unredacted-secrets",
@@ -70,42 +106,6 @@ impl Audit for UnredactedSecrets {
         findings.len();
 
         Ok(findings)
-    }
-}
-
-impl UnredactedSecrets {
-    fn secret_leakages(expr: &SpannedExpr) -> Vec<()> {
-        let mut results = vec![];
-
-        // We're looking for patterns like `fromJSON(secrets.foo)`,
-        // since these mutate the secret value (e.g. by JSON decoding it)
-        // and therefore bypass GitHub's redaction mechanism.
-
-        match expr.deref() {
-            Expr::Call(Call { func, args }) => {
-                if matches!(func, Function::FromJSON)
-                    && args.iter().any(
-                        |arg| matches!(arg.deref(), Expr::Context(ctx) if ctx.child_of("secrets")),
-                    )
-                {
-                    results.push(());
-                } else {
-                    results.extend(args.iter().flat_map(Self::secret_leakages));
-                }
-            }
-            Expr::Index(expr) => results.extend(Self::secret_leakages(expr)),
-            Expr::Context(Context { parts }) => {
-                results.extend(parts.iter().flat_map(Self::secret_leakages))
-            }
-            Expr::BinExpr(BinExpr { lhs, op: _, rhs }) => {
-                results.extend(Self::secret_leakages(lhs));
-                results.extend(Self::secret_leakages(rhs));
-            }
-            Expr::UnExpr { op: _, expr } => results.extend(Self::secret_leakages(expr)),
-            _ => (),
-        }
-
-        results
     }
 }
 

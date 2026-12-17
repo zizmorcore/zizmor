@@ -27,12 +27,6 @@ pub(crate) struct KnownVulnerableActions {
     git_client: git::Client,
 }
 
-audit_meta!(
-    KnownVulnerableActions,
-    "known-vulnerable-actions",
-    "action has a known vulnerability"
-);
-
 impl KnownVulnerableActions {
     async fn action_known_vulnerabilities(
         &self,
@@ -297,6 +291,12 @@ impl KnownVulnerableActions {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    KnownVulnerableActions,
+    "known-vulnerable-actions",
+    "action has a known vulnerability"
+);
 
 #[async_trait::async_trait]
 impl Audit for KnownVulnerableActions {
