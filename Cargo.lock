@@ -922,6 +922,7 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 name = "github-actions-expressions"
 version = "1.33.1"
 dependencies = [
+ "indexmap",
  "insta",
  "serde",
  "serde_json",
