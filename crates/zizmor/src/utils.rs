@@ -551,6 +551,20 @@ pub(crate) struct SpannedQuery {
     pub(crate) span_idx: u32,
 }
 
+impl SpannedQuery {
+    pub(crate) fn new(query: &'static str, language: &tree_sitter::Language) -> Self {
+        let query = tree_sitter::Query::new(language, query).expect("malformed query");
+        let span_idx = query
+            .capture_index_for_name("span")
+            .expect("internal error: missing @span capture");
+
+        Self {
+            inner: query,
+            span_idx,
+        }
+    }
+}
+
 impl Deref for SpannedQuery {
     type Target = tree_sitter::Query;
 
@@ -573,20 +587,6 @@ pub(crate) fn pwsh_parser() -> tree_sitter::Parser {
         .set_language(&PWSH)
         .expect("internal error: failed to set powershell language");
     parser
-}
-
-impl SpannedQuery {
-    pub(crate) fn new(query: &'static str, language: &tree_sitter::Language) -> Self {
-        let query = tree_sitter::Query::new(language, query).expect("malformed query");
-        let span_idx = query
-            .capture_index_for_name("span")
-            .expect("internal error: missing @span capture");
-
-        Self {
-            inner: query,
-            span_idx,
-        }
-    }
 }
 
 pub(crate) mod once {

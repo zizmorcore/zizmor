@@ -139,20 +139,6 @@ impl CollectionError {
     }
 }
 
-#[derive(Debug, Copy, Clone, Eq, Hash, PartialEq, Serialize, PartialOrd, Ord)]
-pub(crate) enum InputKind {
-    /// A workflow file.
-    Workflow,
-    /// An action definition.
-    Action,
-    /// A Dependabot configuration file.
-    Dependabot,
-    /// A `.pre-commit-config.yaml` file.
-    PreCommitConfig,
-    /// A `.pre-commit-hooks.yaml` file.
-    PreCommitHooks,
-}
-
 /// The collection context used to classify an input path.
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub(crate) enum CollectionContext<'a> {
@@ -183,6 +169,20 @@ impl<'a> CollectionContext<'a> {
     pub(crate) fn explicit_file(path: &'a Utf8Path) -> Self {
         Self::ExplicitFile { path }
     }
+}
+
+#[derive(Debug, Copy, Clone, Eq, Hash, PartialEq, Serialize, PartialOrd, Ord)]
+pub(crate) enum InputKind {
+    /// A workflow file.
+    Workflow,
+    /// An action definition.
+    Action,
+    /// A Dependabot configuration file.
+    Dependabot,
+    /// A `.pre-commit-config.yaml` file.
+    PreCommitConfig,
+    /// A `.pre-commit-hooks.yaml` file.
+    PreCommitHooks,
 }
 
 impl InputKind {
@@ -422,26 +422,6 @@ pub(crate) enum InputKey {
     Stdin(StdinKey),
 }
 
-impl std::fmt::Display for InputKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Local(local) => write!(f, "file://{path}", path = local.verbatim_path),
-            Self::Remote(remote) => {
-                // No ref means assume HEAD, i.e. whatever's on the default branch.
-                let git_ref = remote.slug.git_ref.as_deref().unwrap_or("HEAD");
-                write!(
-                    f,
-                    "https://github.com/{owner}/{repo}/blob/{git_ref}/{path}",
-                    owner = remote.slug.owner,
-                    repo = remote.slug.repo,
-                    path = remote.path
-                )
-            }
-            Self::Stdin(_) => write!(f, "<stdin>"),
-        }
-    }
-}
-
 impl InputKey {
     /// Constructs a local InputKey.
     ///
@@ -541,6 +521,26 @@ impl InputKey {
             Self::Local(local) => &local.group,
             Self::Remote(remote) => &remote.group,
             Self::Stdin(stdin) => &stdin.group,
+        }
+    }
+}
+
+impl std::fmt::Display for InputKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Local(local) => write!(f, "file://{path}", path = local.verbatim_path),
+            Self::Remote(remote) => {
+                // No ref means assume HEAD, i.e. whatever's on the default branch.
+                let git_ref = remote.slug.git_ref.as_deref().unwrap_or("HEAD");
+                write!(
+                    f,
+                    "https://github.com/{owner}/{repo}/blob/{git_ref}/{path}",
+                    owner = remote.slug.owner,
+                    repo = remote.slug.repo,
+                    path = remote.path
+                )
+            }
+            Self::Stdin(_) => write!(f, "<stdin>"),
         }
     }
 }

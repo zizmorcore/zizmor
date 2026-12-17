@@ -93,6 +93,10 @@ try to follow in our Rust code that can't easily be enforced (yet):
     1. Trait implementations (`impl Trait for T`)
     1. Module-level tests (`#[cfg(test)] mod tests`)
 
+    When a module defines multiple types, we prefer to group
+    each type's inherent and trait implementations together
+    with its definition.
+
 - In audit implementations, we put `audit_meta!` and `impl Audit`
   at the bottom of each audit's module (before any tests).
 

@@ -27,11 +27,6 @@ use crate::{
 
 const IMPOSTOR_ANNOTATION: &str = "uses a commit that doesn't belong to the specified org/repo";
 
-pub(crate) struct ImpostorCommit {
-    gh_client: github::Client,
-    git_client: git::Client,
-}
-
 /// An intermediate result type for the impostor check. This is used to
 /// encode our fallthroughs from fastest -> fast -> slow paths for
 /// impostor checks.
@@ -42,6 +37,11 @@ enum IntermediateDetermination {
     Impostor,
     /// Not sure yet.
     Indeterminate,
+}
+
+pub(crate) struct ImpostorCommit {
+    gh_client: github::Client,
+    git_client: git::Client,
 }
 
 impl ImpostorCommit {

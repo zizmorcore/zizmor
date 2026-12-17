@@ -48,6 +48,116 @@ struct Backend {
     workspace_dirs: RwLock<Vec<Utf8PathBuf>>,
 }
 
+impl Backend {
+    async fn audit_inner(&self, params: LspDocumentCommon) -> anyhow::Result<()> {
+        tracing::debug!("analyzing: {:?} (version={:?})", params.uri, params.version);
+        let path = Utf8Path::new(params.uri.path().as_str());
+        let Some(kind) = InputKind::from_path(CollectionContext::explicit_file(
+            &camino::absolute_utf8(path)?,
+        )) else {
+            anyhow::bail!("asked to audit unexpected file: {path}");
+        };
+        // Try to find the repo root for the "most correct" workspace
+        // directory corresponding to the audit input.
+        // LSP allows workspace directories to overlap, so we approximate
+        // this by looking for the directory with the longest matching
+        // prefix.
+        let root = {
+            let workspace_dirs = self.workspace_dirs.read().await;
+
+            workspace_dirs
+                .iter()
+                .filter(|dir| path.starts_with(dir))
+                .max_by_key(|dir| dir.as_str().len())
+                .and_then(|dir| Root::discover(dir))
+        };
+
+        let input = kind.parse(
+            params.text,
+            InputKey::local("lsp".into(), path, None, root.clone()),
+        )?;
+
+        let config = {
+            match Config::discover_local(path, root.as_ref()).await {
+                Ok(Some(config)) => config,
+                Ok(None) => Config::default(),
+                Err(err) => {
+                    self.client
+                        .log_message(
+                            ls_types::MessageType::WARNING,
+                            format!("failed to load configuration for {path}: {err}",),
+                        )
+                        .await;
+
+                    Config::default()
+                }
+            }
+        };
+
+        let lock = root
+            .as_ref()
+            .and_then(|root| Lock::discover_local(root).transpose())
+            .transpose()
+            .ok() // TODO: propagate lockfile discovery failures as a warning log
+            .flatten();
+
+        let mut group = InputGroup::new(config, root, lock);
+        group.register_input(input)?;
+        let mut input_registry = InputRegistry::new();
+        input_registry.groups.insert("lsp".into(), group);
+
+        let mut registry =
+            FindingRegistry::new(&input_registry, None, None, self.options.persona, false);
+
+        for (group, _, input) in input_registry.iter_inputs() {
+            for (ident, audit) in self.audit_registry.iter_audits() {
+                registry.extend(audit.audit(ident, input, group).await?);
+            }
+        }
+
+        let diagnostics = registry
+            .findings()
+            .iter()
+            .map(|finding| {
+                let primary = finding.primary_location();
+                ls_types::Diagnostic {
+                    range: ls_types::Range {
+                        start: primary.concrete.location.start_point.into(),
+                        end: primary.concrete.location.end_point.into(),
+                    },
+                    severity: Some(finding.determinations.severity.into()),
+                    code: Some(ls_types::NumberOrString::String(finding.ident.into())),
+                    code_description: Some(ls_types::CodeDescription {
+                        href: ls_types::Uri::from_str(finding.url)
+                            .expect("finding contains an invalid URL somehow"),
+                    }),
+                    source: Some("zizmor".into()),
+                    message: finding.desc.into(),
+                    // TODO: Plumb non-primary locations here, maybe?
+                    related_information: None,
+                    tags: None,
+                    data: None,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        self.client
+            .publish_diagnostics(params.uri, diagnostics, params.version)
+            .await;
+
+        Ok(())
+    }
+
+    /// Perform an event, as driven by the LSP client.
+    async fn perform(&self, params: LspDocumentCommon) {
+        if let Err(e) = self.audit_inner(params).await {
+            self.client
+                .log_message(ls_types::MessageType::ERROR, format!("audit failed: {e}"))
+                .await;
+        }
+    }
+}
+
 impl LanguageServer for Backend {
     async fn initialize(
         &self,
@@ -281,116 +391,6 @@ impl LanguageServer for Backend {
             let path = Utf8PathBuf::from(&added.uri.path().as_str());
             path.is_dir().then_some(path)
         }));
-    }
-}
-
-impl Backend {
-    async fn audit_inner(&self, params: LspDocumentCommon) -> anyhow::Result<()> {
-        tracing::debug!("analyzing: {:?} (version={:?})", params.uri, params.version);
-        let path = Utf8Path::new(params.uri.path().as_str());
-        let Some(kind) = InputKind::from_path(CollectionContext::explicit_file(
-            &camino::absolute_utf8(path)?,
-        )) else {
-            anyhow::bail!("asked to audit unexpected file: {path}");
-        };
-        // Try to find the repo root for the "most correct" workspace
-        // directory corresponding to the audit input.
-        // LSP allows workspace directories to overlap, so we approximate
-        // this by looking for the directory with the longest matching
-        // prefix.
-        let root = {
-            let workspace_dirs = self.workspace_dirs.read().await;
-
-            workspace_dirs
-                .iter()
-                .filter(|dir| path.starts_with(dir))
-                .max_by_key(|dir| dir.as_str().len())
-                .and_then(|dir| Root::discover(dir))
-        };
-
-        let input = kind.parse(
-            params.text,
-            InputKey::local("lsp".into(), path, None, root.clone()),
-        )?;
-
-        let config = {
-            match Config::discover_local(path, root.as_ref()).await {
-                Ok(Some(config)) => config,
-                Ok(None) => Config::default(),
-                Err(err) => {
-                    self.client
-                        .log_message(
-                            ls_types::MessageType::WARNING,
-                            format!("failed to load configuration for {path}: {err}",),
-                        )
-                        .await;
-
-                    Config::default()
-                }
-            }
-        };
-
-        let lock = root
-            .as_ref()
-            .and_then(|root| Lock::discover_local(root).transpose())
-            .transpose()
-            .ok() // TODO: propagate lockfile discovery failures as a warning log
-            .flatten();
-
-        let mut group = InputGroup::new(config, root, lock);
-        group.register_input(input)?;
-        let mut input_registry = InputRegistry::new();
-        input_registry.groups.insert("lsp".into(), group);
-
-        let mut registry =
-            FindingRegistry::new(&input_registry, None, None, self.options.persona, false);
-
-        for (group, _, input) in input_registry.iter_inputs() {
-            for (ident, audit) in self.audit_registry.iter_audits() {
-                registry.extend(audit.audit(ident, input, group).await?);
-            }
-        }
-
-        let diagnostics = registry
-            .findings()
-            .iter()
-            .map(|finding| {
-                let primary = finding.primary_location();
-                ls_types::Diagnostic {
-                    range: ls_types::Range {
-                        start: primary.concrete.location.start_point.into(),
-                        end: primary.concrete.location.end_point.into(),
-                    },
-                    severity: Some(finding.determinations.severity.into()),
-                    code: Some(ls_types::NumberOrString::String(finding.ident.into())),
-                    code_description: Some(ls_types::CodeDescription {
-                        href: ls_types::Uri::from_str(finding.url)
-                            .expect("finding contains an invalid URL somehow"),
-                    }),
-                    source: Some("zizmor".into()),
-                    message: finding.desc.into(),
-                    // TODO: Plumb non-primary locations here, maybe?
-                    related_information: None,
-                    tags: None,
-                    data: None,
-                }
-            })
-            .collect::<Vec<_>>();
-
-        self.client
-            .publish_diagnostics(params.uri, diagnostics, params.version)
-            .await;
-
-        Ok(())
-    }
-
-    /// Perform an event, as driven by the LSP client.
-    async fn perform(&self, params: LspDocumentCommon) {
-        if let Err(e) = self.audit_inner(params).await {
-            self.client
-                .log_message(ls_types::MessageType::ERROR, format!("audit failed: {e}"))
-                .await;
-        }
     }
 }
 

@@ -20,10 +20,6 @@ use crate::{
     utils::once::debug_once,
 };
 
-pub(crate) struct RefVersionMismatch {
-    client: git::Client,
-}
-
 /// The different states that can come from [`RefVersionMismatch::detect_version_comment`].
 #[derive(Debug)]
 enum VersionCommentState<'doc> {
@@ -36,6 +32,10 @@ enum VersionCommentState<'doc> {
     },
     /// There was a comment (or comments), but none of them were version comments.
     NonVersionComments,
+}
+
+pub(crate) struct RefVersionMismatch {
+    client: git::Client,
 }
 
 impl RefVersionMismatch {

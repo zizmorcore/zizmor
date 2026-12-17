@@ -21,8 +21,6 @@ use crate::{
 use subfeature::Subfeature;
 use yamlpatch::{Op, Patch};
 
-pub(crate) struct BotConditions;
-
 #[allow(clippy::unwrap_used)]
 static SPOOFABLE_ACTOR_NAME_CONTEXTS: LazyLock<Vec<ContextPattern>> = LazyLock::new(|| {
     vec![
@@ -50,6 +48,8 @@ const BOT_ACTOR_IDS: &[&str] = &[
     "27856297", // dependabot-preview[bot]
     "29139614", // renovate[bot]
 ];
+
+pub(crate) struct BotConditions;
 
 impl BotConditions {
     fn process_conditions<'doc>(

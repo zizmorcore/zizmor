@@ -795,6 +795,12 @@ pub(crate) struct Vulnerability {
 #[serde(from = "Option<String>")]
 struct AdvisoryVersionRange(Option<VersionRange<VersionNumber>>);
 
+impl AdvisoryVersionRange {
+    fn contains(&self, version: &VersionNumber) -> Option<bool> {
+        self.0.as_ref().map(|range| range.contains(version))
+    }
+}
+
 impl From<Option<String>> for AdvisoryVersionRange {
     fn from(raw_range: Option<String>) -> Self {
         Self(
@@ -802,12 +808,6 @@ impl From<Option<String>> for AdvisoryVersionRange {
                 .as_deref()
                 .and_then(VersionRange::parse_ghsa_range),
         )
-    }
-}
-
-impl AdvisoryVersionRange {
-    fn contains(&self, version: &VersionNumber) -> Option<bool> {
-        self.0.as_ref().map(|range| range.contains(version))
     }
 }
 
