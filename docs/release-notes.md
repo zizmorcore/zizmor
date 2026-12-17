@@ -57,6 +57,12 @@ of `zizmor`.
 - Fixed a bug where zizmor would crash on some inputs containing
   YAML tags (like `!!str`) (#2642)
 
+- Fixed a bug where the [obfuscation] audit would incorrectly
+  flag some expressions as constant-reducible that were not,
+  due to embedded newlines or other control characters (#2647)
+
+    Many thanks to @edgarrmondragon for implementing this fix!
+
 ## 1.33.1
 
 ### Bug Fixes 🐛
