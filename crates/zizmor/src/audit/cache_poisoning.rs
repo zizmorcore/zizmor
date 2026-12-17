@@ -494,12 +494,6 @@ impl<'a> CacheControlField<'a> {
 
 pub(crate) struct CachePoisoning;
 
-audit_meta!(
-    CachePoisoning,
-    "cache-poisoning",
-    "runtime artifacts potentially vulnerable to a cache poisoning attack"
-);
-
 impl CachePoisoning {
     /// Produces a finding if the given job has an effective cache mode that allows
     /// for cache writes *and* is called through a fundamentally dangerous trigger.
@@ -846,6 +840,12 @@ impl CachePoisoning {
         Ok(Some(finding_builder.build(step)?))
     }
 }
+
+audit_meta!(
+    CachePoisoning,
+    "cache-poisoning",
+    "runtime artifacts potentially vulnerable to a cache poisoning attack"
+);
 
 #[async_trait::async_trait]
 impl Audit for CachePoisoning {

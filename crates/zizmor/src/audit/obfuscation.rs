@@ -18,12 +18,6 @@ use super::{Audit, AuditInput, AuditLoadError, AuditState, audit_meta};
 
 pub(crate) struct Obfuscation;
 
-audit_meta!(
-    Obfuscation,
-    "obfuscation",
-    "obfuscated usage of GitHub Actions features"
-);
-
 impl Obfuscation {
     fn obfuscated_repo_uses(&self, uses: &RepositoryUses) -> Vec<&'static str> {
         let mut annotations = vec![];
@@ -288,6 +282,12 @@ impl Obfuscation {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    Obfuscation,
+    "obfuscation",
+    "obfuscated usage of GitHub Actions features"
+);
 
 #[async_trait::async_trait]
 impl Audit for Obfuscation {

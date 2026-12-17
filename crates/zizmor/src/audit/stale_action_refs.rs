@@ -23,12 +23,6 @@ pub(crate) struct StaleActionRefs {
     client: git::Client,
 }
 
-audit_meta!(
-    StaleActionRefs,
-    "stale-action-refs",
-    "commit hash does not point to a Git tag"
-);
-
 impl StaleActionRefs {
     async fn is_stale_action_ref(&self, uses: &RepositoryUses) -> Result<bool, AuditError> {
         let Some(oid) = RepoRef::from(uses).oid() else {
@@ -84,6 +78,12 @@ impl StaleActionRefs {
         self.process_uses(uses, step).await
     }
 }
+
+audit_meta!(
+    StaleActionRefs,
+    "stale-action-refs",
+    "commit hash does not point to a Git tag"
+);
 
 #[async_trait::async_trait]
 impl Audit for StaleActionRefs {

@@ -13,12 +13,6 @@ use yamlpatch::{Op, Patch};
 
 pub(crate) struct UnsoundCondition;
 
-audit_meta!(
-    UnsoundCondition,
-    "unsound-condition",
-    "unsound conditional expression"
-);
-
 impl UnsoundCondition {
     /// Looks for unsound fenced expression expansions in conditions.
     ///
@@ -143,6 +137,12 @@ impl UnsoundCondition {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    UnsoundCondition,
+    "unsound-condition",
+    "unsound conditional expression"
+);
 
 #[async_trait::async_trait]
 impl Audit for UnsoundCondition {

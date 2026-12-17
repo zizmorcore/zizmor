@@ -24,12 +24,6 @@ pub(crate) struct RefVersionMismatch {
     client: git::Client,
 }
 
-audit_meta!(
-    RefVersionMismatch,
-    "ref-version-mismatch",
-    "action's hash pin has mismatched or missing version comment"
-);
-
 /// The different states that can come from [`RefVersionMismatch::detect_version_comment`].
 #[derive(Debug)]
 enum VersionCommentState<'doc> {
@@ -246,6 +240,12 @@ impl RefVersionMismatch {
         self.process_uses(uses, step).await
     }
 }
+
+audit_meta!(
+    RefVersionMismatch,
+    "ref-version-mismatch",
+    "action's hash pin has mismatched or missing version comment"
+);
 
 #[async_trait::async_trait]
 impl Audit for RefVersionMismatch {

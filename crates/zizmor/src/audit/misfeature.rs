@@ -11,12 +11,6 @@ use crate::{
     utils,
 };
 
-audit_meta!(
-    Misfeature,
-    "misfeature",
-    "usage of GitHub Actions misfeatures"
-);
-
 pub(crate) struct Misfeature;
 
 impl Misfeature {
@@ -114,6 +108,12 @@ impl Misfeature {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    Misfeature,
+    "misfeature",
+    "usage of GitHub Actions misfeatures"
+);
 
 #[async_trait::async_trait]
 impl Audit for Misfeature {

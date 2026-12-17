@@ -80,6 +80,22 @@ cargo fmt
 cargo clippy --fix
 ```
 
+In addition to clippy and rustfmt, there are some rough conventions we
+try to follow in our Rust code that can't easily be enforced (yet):
+
+- We prefer a "bottom-up" module organization, meaning that a module's
+  code should be defined in roughly the following order:
+
+    1. Imports
+    1. `const` and `static` definitions
+    1. Type definitions (`struct`, `enum`, `type`, `trait`)
+    1. Helper functions and inherent implementations (`impl T`)
+    1. Trait implementations (`impl Trait for T`)
+    1. Module-level tests (`#[cfg(test)] mod tests`)
+
+- In audit implementations, we put `audit_meta!` and `impl Audit`
+  at the bottom of each audit's module (before any tests).
+
 ## Testing
 
 `zizmor` has both unit and integration tests, and uses `cargo test` to

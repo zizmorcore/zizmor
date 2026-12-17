@@ -12,12 +12,6 @@ use crate::{
 
 pub(crate) struct AdhocPackages;
 
-audit_meta!(
-    AdhocPackages,
-    "adhoc-packages",
-    "ad-hoc installation of packages"
-);
-
 impl AdhocPackages {
     /// Whether a supported package-manager option consumes a separate value.
     /// Unknown options are assumed to take no value.
@@ -195,6 +189,12 @@ impl AdhocPackages {
         Ok(findings)
     }
 }
+
+audit_meta!(
+    AdhocPackages,
+    "adhoc-packages",
+    "ad-hoc installation of packages"
+);
 
 #[async_trait::async_trait]
 impl Audit for AdhocPackages {

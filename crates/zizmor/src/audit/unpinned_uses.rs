@@ -22,12 +22,6 @@ pub(crate) struct UnpinnedUses {
     client: Option<git::Client>,
 }
 
-audit_meta!(
-    UnpinnedUses,
-    "unpinned-uses",
-    "unpinned repository reference"
-);
-
 impl UnpinnedUses {
     /// Pin a version-like GitHub ref to its hash (OID) and record the corresponding tag in a comment.
     async fn attempt_fix<'doc>(
@@ -192,6 +186,12 @@ impl UnpinnedUses {
             .collect())
     }
 }
+
+audit_meta!(
+    UnpinnedUses,
+    "unpinned-uses",
+    "unpinned repository reference"
+);
 
 #[async_trait::async_trait]
 impl Audit for UnpinnedUses {

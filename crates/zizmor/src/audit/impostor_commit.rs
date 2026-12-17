@@ -32,12 +32,6 @@ pub(crate) struct ImpostorCommit {
     git_client: git::Client,
 }
 
-audit_meta!(
-    ImpostorCommit,
-    "impostor-commit",
-    "commit with no history in referenced repository"
-);
-
 /// An intermediate result type for the impostor check. This is used to
 /// encode our fallthroughs from fastest -> fast -> slow paths for
 /// impostor checks.
@@ -271,6 +265,12 @@ impl ImpostorCommit {
         }
     }
 }
+
+audit_meta!(
+    ImpostorCommit,
+    "impostor-commit",
+    "commit with no history in referenced repository"
+);
 
 #[async_trait::async_trait]
 impl Audit for ImpostorCommit {

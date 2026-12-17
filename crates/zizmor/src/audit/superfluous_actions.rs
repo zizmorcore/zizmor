@@ -12,39 +12,6 @@ use crate::{
 
 pub(crate) struct SuperfluousActions;
 
-audit_meta!(
-    SuperfluousActions,
-    "superfluous-actions",
-    "action functionality is already included by the runner"
-);
-
-#[async_trait::async_trait]
-impl Audit for SuperfluousActions {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_step<'doc>(
-        &self,
-        step: &Step<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        let parent_is_container = step.parent.container.is_some();
-        self.process_step(step, parent_is_container).await
-    }
-
-    async fn audit_composite_step<'doc>(
-        &self,
-        step: &CompositeStep<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<Finding<'doc>>, AuditError> {
-        self.process_step(step, false).await
-    }
-}
-
 #[allow(clippy::unwrap_used)]
 static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, Confidence)>> =
     LazyLock::new(|| {
@@ -202,5 +169,38 @@ impl SuperfluousActions {
         }
 
         Ok(findings)
+    }
+}
+
+audit_meta!(
+    SuperfluousActions,
+    "superfluous-actions",
+    "action functionality is already included by the runner"
+);
+
+#[async_trait::async_trait]
+impl Audit for SuperfluousActions {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_step<'doc>(
+        &self,
+        step: &Step<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        let parent_is_container = step.parent.container.is_some();
+        self.process_step(step, parent_is_container).await
+    }
+
+    async fn audit_composite_step<'doc>(
+        &self,
+        step: &CompositeStep<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        self.process_step(step, false).await
     }
 }

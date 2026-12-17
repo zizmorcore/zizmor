@@ -6,12 +6,6 @@ use crate::{
 };
 use yamlpatch::{Op, Patch};
 
-audit_meta!(
-    DependabotExecution,
-    "dependabot-execution",
-    "external code execution in Dependabot updates"
-);
-
 pub(crate) struct DependabotExecution;
 
 impl DependabotExecution {
@@ -31,6 +25,12 @@ impl DependabotExecution {
         }
     }
 }
+
+audit_meta!(
+    DependabotExecution,
+    "dependabot-execution",
+    "external code execution in Dependabot updates"
+);
 
 #[async_trait::async_trait]
 impl Audit for DependabotExecution {

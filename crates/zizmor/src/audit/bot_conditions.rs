@@ -23,8 +23,6 @@ use yamlpatch::{Op, Patch};
 
 pub(crate) struct BotConditions;
 
-audit_meta!(BotConditions, "bot-conditions", "spoofable bot actor check");
-
 #[allow(clippy::unwrap_used)]
 static SPOOFABLE_ACTOR_NAME_CONTEXTS: LazyLock<Vec<ContextPattern>> = LazyLock::new(|| {
     vec![
@@ -52,65 +50,6 @@ const BOT_ACTOR_IDS: &[&str] = &[
     "27856297", // dependabot-preview[bot]
     "29139614", // renovate[bot]
 ];
-
-#[async_trait::async_trait]
-impl Audit for BotConditions {
-    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
-    where
-        Self: Sized,
-    {
-        Ok(Self)
-    }
-
-    async fn audit_normal_job<'doc>(
-        &self,
-        job: &super::NormalJob<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<super::Finding<'doc>>, AuditError> {
-        // Track conditions with explicit categorization
-        let mut conds = vec![];
-
-        // Job-level condition
-        if let Some(If::Expr(expr)) = &job.r#if {
-            conds.push((
-                expr,
-                job.location_with_grip(),
-                job.location().with_keys(["if".into()]),
-            ));
-        }
-
-        // Step-level conditions
-        for step in job.steps() {
-            if let Some(If::Expr(expr)) = &step.r#if() {
-                conds.push((
-                    expr,
-                    step.location_with_grip(),
-                    step.location().with_keys(["if".into()]),
-                ));
-            }
-        }
-
-        Self::process_conditions(job.parent(), conds)
-    }
-
-    async fn audit_reusable_job<'doc>(
-        &self,
-        job: &super::ReusableWorkflowCallJob<'doc>,
-        _group: &crate::registry::input::InputGroup,
-    ) -> Result<Vec<super::Finding<'doc>>, AuditError> {
-        // Reusable workflow calls have no steps, only a job-level condition.
-        let conds = match &job.r#if {
-            Some(If::Expr(expr)) => vec![(
-                expr,
-                job.location_with_grip(),
-                job.location().with_keys(["if".into()]),
-            )],
-            _ => vec![],
-        };
-
-        Self::process_conditions(job.parent(), conds)
-    }
-}
 
 impl BotConditions {
     fn process_conditions<'doc>(
@@ -425,6 +364,67 @@ impl BotConditions {
                 },
             }],
         })
+    }
+}
+
+audit_meta!(BotConditions, "bot-conditions", "spoofable bot actor check");
+
+#[async_trait::async_trait]
+impl Audit for BotConditions {
+    fn new(_state: &AuditState) -> Result<Self, AuditLoadError>
+    where
+        Self: Sized,
+    {
+        Ok(Self)
+    }
+
+    async fn audit_normal_job<'doc>(
+        &self,
+        job: &super::NormalJob<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<super::Finding<'doc>>, AuditError> {
+        // Track conditions with explicit categorization
+        let mut conds = vec![];
+
+        // Job-level condition
+        if let Some(If::Expr(expr)) = &job.r#if {
+            conds.push((
+                expr,
+                job.location_with_grip(),
+                job.location().with_keys(["if".into()]),
+            ));
+        }
+
+        // Step-level conditions
+        for step in job.steps() {
+            if let Some(If::Expr(expr)) = &step.r#if() {
+                conds.push((
+                    expr,
+                    step.location_with_grip(),
+                    step.location().with_keys(["if".into()]),
+                ));
+            }
+        }
+
+        Self::process_conditions(job.parent(), conds)
+    }
+
+    async fn audit_reusable_job<'doc>(
+        &self,
+        job: &super::ReusableWorkflowCallJob<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<super::Finding<'doc>>, AuditError> {
+        // Reusable workflow calls have no steps, only a job-level condition.
+        let conds = match &job.r#if {
+            Some(If::Expr(expr)) => vec![(
+                expr,
+                job.location_with_grip(),
+                job.location().with_keys(["if".into()]),
+            )],
+            _ => vec![],
+        };
+
+        Self::process_conditions(job.parent(), conds)
     }
 }
 

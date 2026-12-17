@@ -18,12 +18,6 @@ use crate::state::AuditState;
 
 pub(crate) struct InsecureCommands;
 
-audit_meta!(
-    InsecureCommands,
-    "insecure-commands",
-    "execution of insecure workflow commands is enabled"
-);
-
 impl InsecureCommands {
     /// Creates a fix that removes the ACTIONS_ALLOW_UNSECURE_COMMANDS environment variable.
     fn create_fix<'doc>(&self, location: SymbolicLocation<'doc>) -> Fix<'doc> {
@@ -110,6 +104,12 @@ impl InsecureCommands {
             .collect()
     }
 }
+
+audit_meta!(
+    InsecureCommands,
+    "insecure-commands",
+    "execution of insecure workflow commands is enabled"
+);
 
 #[async_trait::async_trait]
 impl Audit for InsecureCommands {
