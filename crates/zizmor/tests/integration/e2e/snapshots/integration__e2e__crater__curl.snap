@@ -80,7 +80,7 @@ error[unpinned-images]: unpinned image references
     |
     = note: audit confidence → High
 
-warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
   --> .github/workflows/windows.yml:57:87
    |
 57 |       - uses: cygwin/cygwin-install-action@f2009323764960f80959895c7bc3bb30210afe4d # v6
