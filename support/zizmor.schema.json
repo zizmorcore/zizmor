@@ -315,6 +315,9 @@
         "ref-confusion": {
           "$ref": "#/definitions/BaseRuleConfig"
         },
+        "ref-toctou": {
+          "$ref": "#/definitions/BaseRuleConfig"
+        },
         "ref-version-mismatch": {
           "$ref": "#/definitions/BaseRuleConfig"
         },

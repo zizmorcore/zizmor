@@ -152,7 +152,8 @@ define_audit_rules! {
     insecure_url_scheme,
     self_repository,
     dangerous_checkout,
-    weak_keygen;
+    weak_keygen,
+    ref_toctou;
 
     [DependabotCooldownRuleConfig] dependabot_cooldown,
     [ForbiddenUsesRuleConfig] forbidden_uses,

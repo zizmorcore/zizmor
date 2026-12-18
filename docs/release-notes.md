@@ -12,6 +12,10 @@ of `zizmor`.
 ### New Features 🌈
 
 - **New audit**: [weak-keygen] detects weak key generation commands (#2649)
+- **New audit**: [ref-toctou] detects checkouts of a pull request through
+  a reference that can change after a maintainer's review. It reports
+  findings only with `--persona=auditor` and currently covers
+  @actions/checkout in `issue_comment` workflows (#2658)
 
 ### Changes ⚠️
 
@@ -2338,6 +2342,7 @@ This is one of `zizmor`'s bigger recent releases! Key enhancements include:
 [insecure-url-scheme]: ./audits.md#insecure-url-scheme
 [self-repository]: ./audits.md#self-repository
 [ref-confusion]: ./audits.md#ref-confusion
+[ref-toctou]: ./audits.md#ref-toctou
 [self-hosted-runner]: ./audits.md#self-hosted-runner
 [dangerous-checkout]: ./audits.md#dangerous-checkout
 [weak-keygen]: ./audits.md#weak-keygen
