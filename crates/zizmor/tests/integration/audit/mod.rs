@@ -24,6 +24,7 @@ mod misfeature;
 mod obfuscation;
 mod overprovisioned_secrets;
 mod ref_confusion;
+mod ref_toctou;
 mod ref_version_mismatch;
 mod secrets_inherit;
 mod secrets_outside_env;

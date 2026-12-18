@@ -1498,6 +1498,52 @@ pre-existing consumers of that action without having to modify those consumers.
 
 Switch to hash-pinned actions.
 
+## `ref-toctou`
+
+| Type     | Examples                | Introduced in | Works offline  | Auto-fixes available | Configurable |
+|----------|-------------------------|---------------|----------------|--------------------| ---------------|
+| Workflow | [ref-toctou/]           | v1.34.0       | ✅             | ❌                 | ❌  |
+
+[ref-toctou/]: https://github.com/zizmorcore/zizmor/blob/main/crates/zizmor/tests/integration/test-data/ref-toctou/
+
+Detects checkouts of a pull request through a reference that can change
+after a maintainer has reviewed it.
+
+This audit only reports findings with `--persona=auditor`. Manual review
+is needed to determine whether the workflow verifies the checked-out
+commit before running code.
+
+An `issue_comment` workflow often runs because a maintainer left a comment
+on a pull request, like `/test`. The maintainer decides from the pull
+request's state at that moment. If the workflow then checks out the pull
+request through its pull ref (`refs/pull/N/head` or `refs/pull/N/merge`),
+the pull request's author can push a new commit before the checkout runs.
+If a later step runs code from that checkout without verifying the
+commit, it may execute code the maintainer never reviewed.
+
+This is a time-of-check to time-of-use (TOCTOU) weakness.
+
+!!! note
+
+    This audit currently covers `issue_comment` workflows and
+    the `#!yaml ref:` input of @actions/checkout.
+
+Other resources:
+
+- [AdnaneKhan/ActionsTOCTOU](https://github.com/AdnaneKhan/ActionsTOCTOU)
+- [dependabot/dependabot-core#11223](https://github.com/dependabot/dependabot-core/pull/11223)
+
+### Remediation
+
+Check out the exact commit that the maintainer reviewed.
+
+The `issue_comment` event does not carry the pull request's head commit,
+so the commit has to come from the maintainer: have them name it in
+the comment (e.g. `/test <sha>`), and pass that commit to `#!yaml ref:`.
+
+Looking up the pull request's head when the workflow runs (e.g. with
+`gh pr view`) is not enough, since the head can change before the lookup.
+
 ## `ref-version-mismatch`
 
 | Type     | Examples                | Introduced in | Works offline  | Auto-fixes available | Configurable |

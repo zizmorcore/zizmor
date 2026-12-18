@@ -1,0 +1,91 @@
+name: issue-comment
+
+on:
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  vulnerable:
+    name: vulnerable
+    runs-on: ubuntu-latest
+    if: github.event.issue.pull_request && github.event.comment.author_association == 'MEMBER'
+    steps:
+      - name: head ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/pull/${{ github.event.issue.number }}/head
+
+      - name: merge ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/pull/${{ github.event.issue.number }}/merge
+
+      - name: format
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ format('refs/pull/{0}/head', github.event.issue.number) }}
+
+      - name: index syntax
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/pull/${{ github['event']['issue']['number'] }}/head
+
+  not-detected:
+    name: not-detected
+    runs-on: ubuntu-latest
+    if: github.event.issue.pull_request && github.event.comment.author_association == 'MEMBER'
+    steps:
+      - name: resolve
+        id: resolve
+        run: echo "sha=$(gh pr view "${PR}" --json headRefOid --jq .headRefOid)" >> "${GITHUB_OUTPUT}"
+        env:
+          PR: ${{ github.event.issue.number }}
+
+      - name: resolved sha
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.resolve.outputs.sha }}
+
+  not-vulnerable:
+    name: not-vulnerable
+    runs-on: ubuntu-latest
+    if: github.event.issue.pull_request && github.event.comment.author_association == 'MEMBER'
+    steps:
+      - name: default
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: comparison only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.issue.number == 1 && 'refs/pull/1/head' || 'main' }}
+
+      - name: bare number
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.issue.number }}
+
+      - name: tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/reviewed-${{ github.event.issue.number }}
+
+      - name: not a checkout
+        run: echo "${PR}"
+        env:
+          PR: ${{ github.event.issue.number }}
