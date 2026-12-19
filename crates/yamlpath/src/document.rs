@@ -76,7 +76,7 @@ impl Document {
         self.stream()
             .nodes()
             .iter()
-            .any(|node| node.anchor.is_some())
+            .any(|node| node.anchor().is_some())
     }
 
     fn node(&self, id: NodeId) -> &Node<'_> {
