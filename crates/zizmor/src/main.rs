@@ -63,12 +63,7 @@ mod utils;
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-// TODO: Dedupe this with `docs/snippets/sponsors.toml` used by the
-// README + docs site.
-const THANKS: &[(&str, &str)] = &[
-    ("Grafana Labs", "https://grafana.com"),
-    ("Kusari", "https://kusari.dev"),
-];
+const SPONSORS_JSON: &str = include_str!("../data/sponsors.json");
 
 /// Top-level errors.
 #[derive(Debug, Error)]
@@ -137,9 +132,17 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
     }
 
     if app.args.thanks {
+        #[derive(serde::Deserialize)]
+        struct Sponsor {
+            name: String,
+            url: String,
+        }
+
         println!("zizmor's development is sustained by our generous sponsors:");
-        for (name, url) in THANKS {
-            let link = Link::new(name, url);
+        let sponsors: Vec<Sponsor> =
+            serde_json::from_str(SPONSORS_JSON).expect("internal error: invalid sponsors.json");
+        for sponsor in sponsors {
+            let link = Link::new(&sponsor.name, &sponsor.url);
             println!("🌈 {link}")
         }
         return Ok(ExitCode::SUCCESS);
