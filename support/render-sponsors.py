@@ -66,6 +66,7 @@ class Sponsor(TypedDict):
     url: str
     img: NotRequired[str]
     former: NotRequired[bool]
+    thanks: NotRequired[bool]
 
 
 def partition_sponsors(sponsors: list[Sponsor]) -> tuple[list[Sponsor], list[Sponsor]]:
@@ -126,10 +127,12 @@ def replace_sponsors_section(readme: str, sponsors_html: str) -> str:
 def main() -> None:
     sponsors: list[Sponsor] = tomllib.loads(_SPONSORS_TOML_FILE.read_text())["sponsors"]
     active_sponsors = [sponsor for sponsor in sponsors if not sponsor.get("former")]
+
     logo_sponsors, name_sponsors = partition_sponsors(active_sponsors)
+    cli_sponsors = [sponsor for sponsor in active_sponsors if sponsor.get("thanks")]
 
     sponsors_html = render_sponsors_html(logo_sponsors, name_sponsors)
-    sponsors_json = render_sponsors_json(logo_sponsors)
+    sponsors_json = render_sponsors_json(cli_sponsors)
     readme = replace_sponsors_section(_README_FILE.read_text(), sponsors_html)
 
     _SPONSORS_HTML_FILE.write_text(sponsors_html + "\n")
