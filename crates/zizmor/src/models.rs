@@ -50,11 +50,11 @@ pub(crate) fn if_is_statically_false(cond: &common::If) -> bool {
     }
 }
 
-fn parse_validation_errors(errors: Vec<jsonschema::ErrorEntry<'_>>) -> anyhow::Error {
+fn parse_validation_errors(evaluation: &jsonschema::Evaluation) -> Option<anyhow::Error> {
     let mut message = String::new();
 
-    for error in errors {
-        let description = error.error.to_string();
+    for error in evaluation.iter_errors() {
+        let description = error.error.message();
         // HACK: error descriptions are sometimes a long rats' nest
         // of JSON objects. We should render this in a palatable way
         // but doing so is nontrivial, so we just skip them for now.
@@ -76,21 +76,19 @@ fn parse_validation_errors(errors: Vec<jsonschema::ErrorEntry<'_>>) -> anyhow::E
         }
     }
 
-    anyhow::anyhow!(message)
+    (!message.is_empty()).then(|| anyhow::anyhow!(message))
 }
 
-/// A trait for models that are "validatable," i.e. satisfy three properties:
+/// A trait for models that are "validatable," i.e. satisfy two properties:
 ///
 /// 1. They can deserialize into a "target" type, such as a GitHub Actions workflow model;
-/// 2. They can deserialize into a "skeleton" type, such as a `Mapping` or `Sequence`;
-/// 3. They can be validated against a JSON schema.
+/// 2. They can be validated against a JSON schema.
 ///
 /// This trait helps zizmor distinguish between syntax errors (e.g. invalid YAML)
 /// and semantic errors (valid YAML, but not the right shape for the input) as well
 /// as provide more useful errors for the latter case.
 pub(crate) trait Validatable<'de> {
     type Target: serde::Deserialize<'de>;
-    type Skeleton: serde::Deserialize<'de> + serde::Serialize;
 
     fn validator() -> &'static jsonschema::Validator;
 
@@ -107,8 +105,7 @@ pub(crate) trait Validatable<'de> {
             Err(e) => {
                 // `astral-yaml` has already checked for syntax errors, including
                 // duplicate keys within mappings. See #1395 for an example of this.
-                // We deserialize the input as a `Self::Skeleton`, then convert
-                // that `Self::Skeleton` into a `serde_json::Value` for validation.
+                // We deserialize the input as a `serde_json::Value` for validation.
                 //
                 // We do this in a nested fashion to avoid deserializing the input twice if we
                 // can help it, and because the more obvious trick (`Self::Target::deserialize(&value)`)
@@ -119,9 +116,7 @@ pub(crate) trait Validatable<'de> {
                 //
                 // The above links show the problem for serde-yaml, but are true
                 // for all serde implementations more generally.
-                let raw_value = astral_yaml_serde::from_stream::<Option<Self::Skeleton>>(&stream)
-                    .map_err(|e| CollectionError::Schema(e.into()))?;
-                let value = serde_json::to_value(raw_value)
+                let value = astral_yaml_serde::from_stream::<serde_json::Value>(&stream)
                     .map_err(|e| CollectionError::Schema(e.into()))?;
 
                 // We know we have valid YAML, so one of two things happened here:
@@ -134,8 +129,8 @@ pub(crate) trait Validatable<'de> {
                 if evaluation.flag().valid {
                     Err(e.into())
                 } else {
-                    let errors = evaluation.iter_errors().collect::<Vec<_>>();
-                    Err(CollectionError::Schema(parse_validation_errors(errors)))
+                    let error = parse_validation_errors(&evaluation).unwrap_or_else(|| e.into());
+                    Err(CollectionError::Schema(error))
                 }
             }
         }
@@ -218,8 +213,19 @@ impl<'a, 'doc, T: StepCommon<'doc>> AsDocument<'a, 'doc> for T {
 
 #[cfg(test)]
 mod tests {
-    use super::if_is_statically_false;
+    use super::{if_is_statically_false, pre_commit::PreCommitHooks};
+    use crate::registry::input::{CollectionError, InputKey};
     use github_actions_models::common;
+
+    #[test]
+    fn test_filtered_schema_errors_fall_back_to_serde() {
+        let Err(CollectionError::Schema(err)) =
+            PreCommitHooks::from_string("{}".into(), InputKey::stdin())
+        else {
+            panic!("expected a schema error");
+        };
+        insta::assert_snapshot!(err, @"$: expected a sequence at bytes 0..2 (line 1, column 1)");
+    }
 
     #[test]
     fn test_if_is_statically_false() {
