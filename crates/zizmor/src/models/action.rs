@@ -47,9 +47,8 @@ pub(crate) struct Action {
 impl Action {
     /// Load an action from a buffer, with an assigned name.
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
-        let inner = Self::validate(&contents)?;
-
-        let document = yamlpath::Document::new(&contents)?;
+        let document = yamlpath::Document::new(contents)?;
+        let inner = Self::validate(document.stream())?;
 
         let link = match key {
             InputKey::Local(_) | InputKey::Stdin(_) => None,
