@@ -5,7 +5,7 @@ use subfeature::Subfeature;
 use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
-    finding::{Confidence, Finding, Persona, Severity, location::Locatable as _},
+    finding::{Confidence, Finding, Severity, location::Locatable as _},
     models::{StepBodyCommon, StepCommon as _, repo_ref::RepoRef, workflow::Step},
     state::AuditState,
     utils::extract_fenced_expressions,
@@ -52,7 +52,7 @@ impl Audit for RefToctou {
             return Ok(findings);
         };
 
-        if !checkout_ref.to_ascii_lowercase().contains("refs/pull/") {
+        if !checkout_ref.contains("refs/pull/") {
             return Ok(findings);
         }
 
@@ -69,9 +69,8 @@ impl Audit for RefToctou {
             {
                 findings.push(
                     Self::finding()
-                        .persona(Persona::Auditor)
                         .severity(Severity::Medium)
-                        .confidence(Confidence::Medium)
+                        .confidence(Confidence::High)
                         .add_location(step.location().hidden())
                         .add_location(
                             trigger_location

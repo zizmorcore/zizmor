@@ -1,37 +1,11 @@
 use zizmor_dev::{Zizmor, input_under_test};
 
 #[test]
-fn test_issue_comment_regular() -> anyhow::Result<()> {
+fn test_issue_comment() -> anyhow::Result<()> {
     insta::assert_snapshot!(
         Zizmor::cargo_bin()
             .input(input_under_test("ref-toctou/issue-comment.yml"))
             .args(["--persona=regular"])
-            .run()?,
-        @"No findings to report. Good job! (1 ignored, 4 suppressed)"
-    );
-
-    Ok(())
-}
-
-#[test]
-fn test_issue_comment_pedantic() -> anyhow::Result<()> {
-    insta::assert_snapshot!(
-        Zizmor::cargo_bin()
-            .input(input_under_test("ref-toctou/issue-comment.yml"))
-            .args(["--persona=pedantic"])
-            .run()?,
-        @"No findings to report. Good job! (1 ignored, 4 suppressed)"
-    );
-
-    Ok(())
-}
-
-#[test]
-fn test_issue_comment_auditor() -> anyhow::Result<()> {
-    insta::assert_snapshot!(
-        Zizmor::cargo_bin()
-            .input(input_under_test("ref-toctou/issue-comment.yml"))
-            .args(["--persona=auditor"])
             .run()?,
         @"
     warning[ref-toctou]: checkout of a reference that can change after review
@@ -46,7 +20,7 @@ fn test_issue_comment_auditor() -> anyhow::Result<()> {
     23 |           ref: refs/pull/${{ github.event.issue.number }}/head
        |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ can point to a newer commit when the checkout runs
        |
-       = note: audit confidence → Medium
+       = note: audit confidence → High
 
     warning[ref-toctou]: checkout of a reference that can change after review
       --> @@INPUT@@:29:30
@@ -60,7 +34,7 @@ fn test_issue_comment_auditor() -> anyhow::Result<()> {
     29 |           ref: refs/pull/${{ github.event.issue.number }}/merge
        |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ can point to a newer commit when the checkout runs
        |
-       = note: audit confidence → Medium
+       = note: audit confidence → High
 
     warning[ref-toctou]: checkout of a reference that can change after review
       --> @@INPUT@@:35:49
@@ -74,7 +48,7 @@ fn test_issue_comment_auditor() -> anyhow::Result<()> {
     35 |           ref: ${{ format('refs/pull/{0}/head', github.event.issue.number) }}
        |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^ can point to a newer commit when the checkout runs
        |
-       = note: audit confidence → Medium
+       = note: audit confidence → High
 
     warning[ref-toctou]: checkout of a reference that can change after review
       --> @@INPUT@@:41:30
@@ -88,7 +62,7 @@ fn test_issue_comment_auditor() -> anyhow::Result<()> {
     41 |           ref: refs/pull/${{ github['event']['issue']['number'] }}/head
        |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can point to a newer commit when the checkout runs
        |
-       = note: audit confidence → Medium
+       = note: audit confidence → High
 
     5 findings (1 ignored): 0 informational, 0 low, 4 medium, 0 high
     "

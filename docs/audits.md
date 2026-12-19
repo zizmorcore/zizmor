@@ -1509,10 +1509,6 @@ Switch to hash-pinned actions.
 Detects checkouts of a pull request through a reference that can change
 after a maintainer has reviewed it.
 
-This audit only reports findings with `--persona=auditor`. Manual review
-is needed to determine whether the workflow verifies the checked-out
-commit before running code.
-
 An `issue_comment` workflow often runs because a maintainer left a comment
 on a pull request, like `/test`. The maintainer decides from the pull
 request's state at that moment. If the workflow then checks out the pull

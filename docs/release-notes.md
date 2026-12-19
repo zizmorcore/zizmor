@@ -13,9 +13,8 @@ of `zizmor`.
 
 - **New audit**: [weak-keygen] detects weak key generation commands (#2649)
 - **New audit**: [ref-toctou] detects checkouts of a pull request through
-  a reference that can change after a maintainer's review. It reports
-  findings only with `--persona=auditor` and currently covers
-  @actions/checkout in `issue_comment` workflows (#2658)
+  a reference that can change after a maintainer's review. It currently
+  covers @actions/checkout in `issue_comment` workflows (#2658)
 
 ### Changes ⚠️
 
