@@ -3,13 +3,16 @@
 # requires-python = ">=3.13"
 # ///
 
-# render-sponsors: take sponsors.toml and produce pretty tables
-# in the README and website index for each of our wonderful sponsors
+# render-sponsors: take sponsors.toml and generate the README and
+# website tables and CLI acknowledgments for each of our wonderful
+# sponsors
 
+import json
 import re
 import tomllib
 from itertools import batched
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 _SPONSORS_HTML = """
 <!-- @@begin-sponsors@@ -->
@@ -50,46 +53,89 @@ _SPONSOR_LOGO_HTML = """
 """
 
 _HERE = Path(__file__).parent
+_PROJECT_ROOT = _HERE.parent
 
-_SPONSORS = tomllib.loads((_HERE / "sponsors.toml").read_text())["sponsors"]
-_README = _HERE.parent.parent / "README.md"
+_SPONSORS_TOML_FILE = _HERE / "sponsors.toml"
+_SPONSORS_HTML_FILE = _PROJECT_ROOT / "docs/snippets/sponsors.html"
+_SPONSORS_JSON_FILE = _PROJECT_ROOT / "crates/zizmor/data/sponsors.json"
+_README_FILE = _PROJECT_ROOT / "README.md"
 
-assert _README.is_file()
 
-logo_sponsors = []
-name_sponsors = []
-for sponsor in _SPONSORS:
-    if sponsor.get("former", False):
-        continue  # skip former sponsors
-    if "img" in sponsor:
-        logo_sponsors.append(_SPONSOR_LOGO_HTML.format(**sponsor).strip())
-    else:
-        name_sponsors.append(_SPONSOR_NAME_HTML.format(**sponsor).strip())
+class Sponsor(TypedDict):
+    name: str
+    url: str
+    img: NotRequired[str]
+    former: NotRequired[bool]
 
-# Each logo spans two of eight columns, allowing half-cell padding on either side.
-logo_rows = []
-for row in batched(logo_sponsors, 4):
-    cells = "\n".join(row)
-    padding = 4 - len(row)
-    if padding:
-        spacer = f'<td colspan="{padding}" width="{padding * 12.5:g}%"></td>'
-        cells = f"{spacer}\n{cells}\n{spacer}"
-    logo_rows.append(f"<tr>\n{cells}\n</tr>")
 
-sponsors_html = _SPONSORS_HTML.format(
-    logo_sponsors="\n".join(logo_rows), name_sponsors="\n".join(name_sponsors)
-).strip()
+def partition_sponsors(sponsors: list[Sponsor]) -> tuple[list[Sponsor], list[Sponsor]]:
+    logo_sponsors = []
+    name_sponsors = []
 
-readme = _README.read_text()
+    for sponsor in sponsors:
+        if "img" in sponsor:
+            logo_sponsors.append(sponsor)
+        else:
+            name_sponsors.append(sponsor)
 
-readme = re.sub(
-    r"<!-- @@begin-sponsors@@ -->.+<!-- @@end-sponsors@@ -->",
-    sponsors_html,
-    readme,
-    count=1,
-    flags=re.S,
-)
+    return logo_sponsors, name_sponsors
 
-_README.write_text(readme)
 
-print(sponsors_html)
+def render_sponsors_html(
+    logo_sponsors: list[Sponsor], name_sponsors: list[Sponsor]
+) -> str:
+    logo_cells = [
+        _SPONSOR_LOGO_HTML.format(**sponsor).strip() for sponsor in logo_sponsors
+    ]
+    name_cells = [
+        _SPONSOR_NAME_HTML.format(**sponsor).strip() for sponsor in name_sponsors
+    ]
+
+    # Each logo spans two of eight columns, allowing half-cell padding on either side.
+    logo_rows = []
+    for row in batched(logo_cells, 4):
+        cells = "\n".join(row)
+        padding = 4 - len(row)
+        if padding:
+            spacer = f'<td colspan="{padding}" width="{padding * 12.5:g}%"></td>'
+            cells = f"{spacer}\n{cells}\n{spacer}"
+        logo_rows.append(f"<tr>\n{cells}\n</tr>")
+
+    return _SPONSORS_HTML.format(
+        logo_sponsors="\n".join(logo_rows), name_sponsors="\n".join(name_cells)
+    ).strip()
+
+
+def render_sponsors_json(sponsors: list[Sponsor]) -> str:
+    return json.dumps(
+        [{"name": sponsor["name"], "url": sponsor["url"]} for sponsor in sponsors],
+        indent=2,
+    )
+
+
+def replace_sponsors_section(readme: str, sponsors_html: str) -> str:
+    return re.sub(
+        r"<!-- @@begin-sponsors@@ -->.+<!-- @@end-sponsors@@ -->",
+        sponsors_html,
+        readme,
+        count=1,
+        flags=re.DOTALL,
+    )
+
+
+def main() -> None:
+    sponsors: list[Sponsor] = tomllib.loads(_SPONSORS_TOML_FILE.read_text())["sponsors"]
+    active_sponsors = [sponsor for sponsor in sponsors if not sponsor.get("former")]
+    logo_sponsors, name_sponsors = partition_sponsors(active_sponsors)
+
+    sponsors_html = render_sponsors_html(logo_sponsors, name_sponsors)
+    sponsors_json = render_sponsors_json(logo_sponsors)
+    readme = replace_sponsors_section(_README_FILE.read_text(), sponsors_html)
+
+    _SPONSORS_HTML_FILE.write_text(sponsors_html + "\n")
+    _SPONSORS_JSON_FILE.write_text(sponsors_json + "\n")
+    _README_FILE.write_text(readme)
+
+
+if __name__ == "__main__":
+    main()
