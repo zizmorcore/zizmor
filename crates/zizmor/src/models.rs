@@ -95,36 +95,22 @@ pub(crate) trait Validatable<'de> {
     fn validator() -> &'static jsonschema::Validator;
 
     fn validate(contents: &'de str) -> Result<Self::Target, CollectionError> {
-        let policy = astral_yaml_serde::DeserializationPolicy {
-            parse_options: astral_yaml::ParseOptions {
-                allow_under_indented_flow_nodes: true,
-                ..Default::default()
-            },
+        let options = astral_yaml::ParseOptions {
+            allow_under_indented_flow_nodes: true,
             ..Default::default()
         };
+        let stream = astral_yaml::parse_with_options(contents, options)
+            .map_err(|e| CollectionError::Syntax(e.into()))?;
 
-        match astral_yaml_serde::from_str_with_policy::<Self::Target>(contents, policy) {
+        match astral_yaml_serde::from_stream::<Self::Target>(&stream) {
             Ok(value) => Ok(value),
-            Err(e) if e.kind == astral_yaml_serde::ErrorKind::Syntax => {
-                Err(CollectionError::Syntax(e.into()))
-            }
             Err(e) => {
-                // Something a little wonky happens here: we want
-                // to distinguish between syntax and semantic errors,
-                // but a Serde error can still indicate invalid YAML.
-                // To approximate it, we re-parse the input as a
-                // `Self::Skeleton`, then convert that `Self::Skeleton`
-                // into a `serde_json::Value` and use it as an oracle -- a successful
-                // re-parse indicates that the input is valid YAML and
-                // that our error is semantic, while a failed re-parse
-                // indicates a syntax error.
+                // `astral-yaml` has already checked for syntax errors, including
+                // duplicate keys within mappings. See #1395 for an example of this.
+                // We deserialize the input as a `Self::Skeleton`, then convert
+                // that `Self::Skeleton` into a `serde_json::Value` for validation.
                 //
-                // We need to round-trip through a `Self::Skeleton` to ensure that
-                // all of YAML's validity rules are preserved -- directly deserializing
-                // into a `serde_json::Value` would miss some YAML-specific checks,
-                // like duplicate keys within mappings. See #1395 for an example of this.
-                //
-                // We do this in a nested fashion to avoid re-parsing the input twice if we
+                // We do this in a nested fashion to avoid deserializing the input twice if we
                 // can help it, and because the more obvious trick (`Self::Target::deserialize(&value)`)
                 // doesn't work due to a lack of referential transparency.
                 //
@@ -133,31 +119,23 @@ pub(crate) trait Validatable<'de> {
                 //
                 // The above links show the problem for serde-yaml, but are true
                 // for all serde implementations more generally.
+                let raw_value = astral_yaml_serde::from_stream::<Option<Self::Skeleton>>(&stream)
+                    .map_err(|e| CollectionError::Schema(e.into()))?;
+                let value = serde_json::to_value(raw_value)
+                    .map_err(|e| CollectionError::Schema(e.into()))?;
 
-                match astral_yaml_serde::from_str_with_policy::<Option<Self::Skeleton>>(
-                    contents, policy,
-                ) {
-                    // We know we have valid YAML, so one of two things happened here:
-                    // 1. The input is semantically valid, but we have a bug in
-                    //    `github-actions-models`.
-                    // 2. The input is semantically invalid, and the user
-                    //    needs to fix it.
-                    // We the JSON schema `validator` to separate these.
-                    Ok(raw_value) => {
-                        let evaluation = Self::validator().evaluate(
-                            &serde_json::to_value(&raw_value)
-                                .map_err(|e| CollectionError::Syntax(e.into()))?,
-                        );
-
-                        if evaluation.flag().valid {
-                            Err(e.into())
-                        } else {
-                            let errors = evaluation.iter_errors().collect::<Vec<_>>();
-                            Err(CollectionError::Schema(parse_validation_errors(errors)))
-                        }
-                    }
-                    // Syntax error.
-                    Err(e) => Err(CollectionError::Syntax(e.into())),
+                // We know we have valid YAML, so one of two things happened here:
+                // 1. The input is semantically valid, but we have a bug in
+                //    `github-actions-models`.
+                // 2. The input is semantically invalid, and the user
+                //    needs to fix it.
+                // We the JSON schema `validator` to separate these.
+                let evaluation = Self::validator().evaluate(&value);
+                if evaluation.flag().valid {
+                    Err(e.into())
+                } else {
+                    let errors = evaluation.iter_errors().collect::<Vec<_>>();
+                    Err(CollectionError::Schema(parse_validation_errors(errors)))
                 }
             }
         }
