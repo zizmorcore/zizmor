@@ -52,10 +52,6 @@ impl Audit for RefToctou {
             return Ok(findings);
         };
 
-        if !checkout_ref.contains("refs/pull/") {
-            return Ok(findings);
-        }
-
         for (expr, expr_span) in extract_fenced_expressions(checkout_ref) {
             let Ok(parsed) = Expr::parse(expr.as_bare()) else {
                 tracing::warn!("couldn't parse expression: {expr}", expr = expr.as_raw());

@@ -40,6 +40,18 @@ jobs:
           persist-credentials: false
           ref: refs/pull/${{ github['event']['issue']['number'] }}/head
 
+      - name: bare number
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.issue.number }}
+
+      - name: tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/reviewed-${{ github.event.issue.number }}
+
   not-detected:
     name: not-detected
     runs-on: ubuntu-latest
@@ -72,18 +84,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.issue.number == 1 && 'refs/pull/1/head' || 'main' }}
-
-      - name: bare number
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.issue.number }}
-
-      - name: tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: refs/tags/reviewed-${{ github.event.issue.number }}
 
       - name: not a checkout
         run: echo "${PR}"

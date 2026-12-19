@@ -64,7 +64,35 @@ fn test_issue_comment() -> anyhow::Result<()> {
        |
        = note: audit confidence → High
 
-    5 findings (1 ignored): 0 informational, 0 low, 4 medium, 0 high
+    warning[ref-toctou]: checkout of a reference that can change after review
+      --> @@INPUT@@:47:20
+       |
+     4 |   issue_comment: # zizmor: ignore[dangerous-triggers]
+       |   ------------- runs in response to a comment
+    ...
+    44 |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+       |               --------------------------------------------------------- this checkout
+    ...
+    47 |           ref: ${{ github.event.issue.number }}
+       |                    ^^^^^^^^^^^^^^^^^^^^^^^^^ can point to a newer commit when the checkout runs
+       |
+       = note: audit confidence → High
+
+    warning[ref-toctou]: checkout of a reference that can change after review
+      --> @@INPUT@@:53:39
+       |
+     4 |   issue_comment: # zizmor: ignore[dangerous-triggers]
+       |   ------------- runs in response to a comment
+    ...
+    50 |         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+       |               --------------------------------------------------------- this checkout
+    ...
+    53 |           ref: refs/tags/reviewed-${{ github.event.issue.number }}
+       |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^ can point to a newer commit when the checkout runs
+       |
+       = note: audit confidence → High
+
+    7 findings (1 ignored): 0 informational, 0 low, 6 medium, 0 high
     "
     );
 
