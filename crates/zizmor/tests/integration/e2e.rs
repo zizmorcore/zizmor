@@ -362,8 +362,8 @@ fn test_issue_1394() -> Result<()> {
     failed to load file://@@INPUT@@ as workflow
 
     Caused by:
-        0: invalid YAML syntax: $["jobs"]["demo"]["steps"][0].key_at(3): duplicate mapping key at bytes 292..295 (line 14, column 9)
-        1: $["jobs"]["demo"]["steps"][0].key_at(3): duplicate mapping key at bytes 292..295 (line 14, column 9)
+        0: invalid YAML syntax: duplicate mapping key at bytes 292..295 (line 14, column 9)
+        1: duplicate mapping key at bytes 292..295 (line 14, column 9)
     "#
     );
 
@@ -377,7 +377,7 @@ fn test_issue_1394() -> Result<()> {
             .run()?,
         @r#"
      INFO zizmor: 🌈 zizmor v@@VERSION@@
-     WARN collect_inputs: zizmor::registry::input: failed to parse input: $["jobs"]["demo"]["steps"][0].key_at(3): duplicate mapping key at bytes 292..295 (line 14, column 9)
+     WARN collect_inputs: zizmor::registry::input: failed to parse input: duplicate mapping key at bytes 292..295 (line 14, column 9)
     fatal: no audit was performed
     error: no inputs collected
      |
