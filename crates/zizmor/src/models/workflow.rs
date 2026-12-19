@@ -173,8 +173,6 @@ impl Workflow {
 impl<'de> Validatable<'de> for Workflow {
     type Target = workflow::Workflow;
 
-    type Skeleton = yaml_serde::Mapping;
-
     fn validator() -> &'static jsonschema::Validator {
         &WORKFLOW_VALIDATOR
     }

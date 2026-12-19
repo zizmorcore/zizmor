@@ -87,8 +87,6 @@ impl Lock {
 impl<'de> Validatable<'de> for Lock {
     type Target = lock::Lock;
 
-    type Skeleton = yaml_serde::Mapping;
-
     fn validator() -> &'static jsonschema::Validator {
         &LOCK_VALIDATOR
     }

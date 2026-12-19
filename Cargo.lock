@@ -145,6 +145,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-yaml"
+version = "0.0.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f372864c6bc5f0b76c7b1937bdf883c37fbdc0b8ef87d53168d356b5f417b79"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "astral-yaml-serde"
+version = "0.0.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48b7531203e263775ce9662689a723478a6260f078406808e692c22beff6379f"
+dependencies = [
+ "astral-yaml",
+ "memchr",
+ "serde",
+]
+
+[[package]]
 name = "async-compression"
 version = "0.4.54"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -933,12 +953,12 @@ dependencies = [
 name = "github-actions-models"
 version = "1.33.1"
 dependencies = [
+ "astral-yaml-serde",
  "indexmap",
  "insta",
  "self_cell",
  "serde",
  "tracing",
- "yaml_serde",
 ]
 
 [[package]]
@@ -1903,12 +1923,12 @@ checksum = "439ee305def115ba05938db6eb1644ff94165c5ab5e9420d1c1bcedbba909391"
 name = "pre-commit-models"
 version = "1.33.1"
 dependencies = [
+ "astral-yaml-serde",
  "indexmap",
  "insta",
  "self_cell",
  "serde",
  "url",
- "yaml_serde",
 ]
 
 [[package]]
@@ -3788,6 +3808,8 @@ dependencies = [
  "annotate-snippets",
  "anstream",
  "anyhow",
+ "astral-yaml",
+ "astral-yaml-serde",
  "async-compression",
  "async-trait",
  "camino",
