@@ -14,7 +14,7 @@ use crate::{
         AsDocument, StepCommon,
         action::CompositeStep,
         pre_commit,
-        repo_ref::RepoRef,
+        repo_ref::{RefSource, RepoRef},
         version::RawVersion,
         workflow::{ReusableWorkflowCallJob, Step},
     },
@@ -41,15 +41,13 @@ enum VersionCommentState<'doc> {
 
 impl RefVersionMismatch {
     fn extract_version_from_comments<'doc>(
-        repo: &RepoRef<'_>,
+        source: RefSource,
         comments: &'doc [Comment<'doc>],
     ) -> Option<(&'doc str, &'doc Comment<'doc>)> {
         for comment in comments {
-            let version = match repo {
-                RepoRef::Uses(_) => RawVersion::from_comment(comment),
-                RepoRef::Url { .. } | RepoRef::Scp { .. } => {
-                    RawVersion::from_pre_commit_comment(comment)
-                }
+            let version = match source {
+                RefSource::GitHubActions => RawVersion::from_comment(comment),
+                RefSource::PreCommit => RawVersion::from_pre_commit_comment(comment),
             };
             if let Some(version) = version {
                 return Some((version.as_raw(), comment));
@@ -59,10 +57,10 @@ impl RefVersionMismatch {
     }
 
     fn detect_version_comment<'doc>(
-        repo: &RepoRef<'_>,
+        source: RefSource,
         comments: &'doc [Comment<'doc>],
     ) -> VersionCommentState<'doc> {
-        match Self::extract_version_from_comments(repo, comments) {
+        match Self::extract_version_from_comments(source, comments) {
             Some((version, comment)) => VersionCommentState::Version { version, comment },
             None if comments.is_empty() => VersionCommentState::Missing,
             None => VersionCommentState::NonVersionComments,
@@ -110,6 +108,7 @@ impl RefVersionMismatch {
     async fn process_ref<'a, 'doc, S>(
         &self,
         repo_ref: RepoRef<'doc>,
+        source: RefSource,
         parent: &'a S,
     ) -> Result<Option<Finding<'doc>>, AuditError>
     where
@@ -129,20 +128,16 @@ impl RefVersionMismatch {
             return Ok(None);
         };
 
-        let (field, raw) = match &repo_ref {
-            RepoRef::Uses(uses) => ("uses", uses.raw()),
-            RepoRef::Url { git_ref, .. } | RepoRef::Scp { git_ref, .. } => ("rev", *git_ref),
-        };
         let parent_location = parent.location();
         let ref_location = parent_location
-            .with_keys([field.into()])
+            .with_keys([source.field().into()])
             .concretize(parent.as_document())
             .map_err(Self::err)?;
 
         // Unlike `uses:`, a pre-commit `rev:` doesn't identify the repository.
-        let finding = || match &repo_ref {
-            RepoRef::Uses(_) => Self::finding(),
-            RepoRef::Url { .. } | RepoRef::Scp { .. } => Self::finding().add_location(
+        let finding = || match source {
+            RefSource::GitHubActions => Self::finding(),
+            RefSource::PreCommit => Self::finding().add_location(
                 parent
                     .location_with_grip()
                     .subfeature(Subfeature::new(0, slug.slug())),
@@ -150,7 +145,7 @@ impl RefVersionMismatch {
         };
 
         let comment_version_state =
-            Self::detect_version_comment(&repo_ref, &ref_location.concrete.comments);
+            Self::detect_version_comment(source, &ref_location.concrete.comments);
 
         let (version, comment) = match comment_version_state {
             VersionCommentState::Version { version, comment } => (version, comment),
@@ -165,7 +160,7 @@ impl RefVersionMismatch {
                     return Ok(None);
                 };
 
-                let new_comment = repo_ref.version_comment(&tag);
+                let new_comment = source.version_comment(&tag);
                 let (annotation, tip) = match comment_version_state {
                     VersionCommentState::Missing => (
                         "missing version comment",
@@ -188,7 +183,7 @@ impl RefVersionMismatch {
                             .symbolic
                             .clone()
                             .primary()
-                            .subfeature(Subfeature::new(0, raw))
+                            .subfeature(Subfeature::new(0, repo_ref.raw()))
                             .annotated(annotation),
                     )
                     .tip(tip);
@@ -263,14 +258,14 @@ impl RefVersionMismatch {
                 ref_location
                     .symbolic
                     .clone()
-                    .subfeature(Subfeature::new(0, raw))
+                    .subfeature(Subfeature::new(0, repo_ref.raw()))
                     .annotated(format!("is pointed to by tag {suggestion}")),
             );
             // Add auto-fix to update the version comment to match the pinned hash
             builder = builder.fix(Self::update_version_comment_fix(
                 ref_location.symbolic,
                 &suggestion,
-                repo_ref.version_comment(&suggestion),
+                source.version_comment(&suggestion),
             ));
         }
 
@@ -285,7 +280,8 @@ impl RefVersionMismatch {
             return Ok(None);
         };
 
-        self.process_ref(uses.into(), step).await
+        self.process_ref(uses.into(), RefSource::GitHubActions, step)
+            .await
     }
 }
 
@@ -350,7 +346,7 @@ impl Audit for RefVersionMismatch {
         };
 
         Ok(self
-            .process_ref(uses.into(), job)
+            .process_ref(uses.into(), RefSource::GitHubActions, job)
             .await?
             .into_iter()
             .collect())
@@ -367,7 +363,7 @@ impl Audit for RefVersionMismatch {
         };
 
         Ok(self
-            .process_ref(remote.into(), repo)
+            .process_ref(remote.into(), RefSource::PreCommit, repo)
             .await?
             .into_iter()
             .collect())
@@ -396,9 +392,6 @@ runs:
         let key = InputKey::local("fakegroup".into(), "action.yml", None, None);
         let action = Action::from_string(action_content.to_string(), key).unwrap();
         let step = action.steps().unwrap().next().unwrap();
-        let Some(Uses::Repository(uses)) = step.uses() else {
-            panic!("expected a repository action");
-        };
         let uses_location = step
             .location()
             .with_keys(["uses".into()])
@@ -407,7 +400,7 @@ runs:
 
         assert_matches!(
             RefVersionMismatch::detect_version_comment(
-                &uses.into(),
+                RefSource::GitHubActions,
                 &uses_location.concrete.comments
             ),
             VersionCommentState::NonVersionComments,
