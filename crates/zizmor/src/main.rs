@@ -63,7 +63,7 @@ mod utils;
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-const SPONSORS_JSON: &str = include_str!("../data/sponsors.json");
+const THANKS_JSON: &str = include_str!("../data/thanks.json");
 
 /// Top-level errors.
 #[derive(Debug, Error)]
@@ -140,7 +140,7 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
 
         println!("zizmor's development is sustained by our generous sponsors:");
         let sponsors: Vec<Sponsor> =
-            serde_json::from_str(SPONSORS_JSON).expect("internal error: invalid sponsors.json");
+            serde_json::from_str(THANKS_JSON).expect("internal error: invalid thanks.json");
         for sponsor in sponsors {
             let link = Link::new(&sponsor.name, &sponsor.url);
             println!("🌈 {link}")

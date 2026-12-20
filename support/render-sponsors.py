@@ -57,7 +57,7 @@ _PROJECT_ROOT = _HERE.parent
 
 _SPONSORS_TOML_FILE = _HERE / "sponsors.toml"
 _SPONSORS_HTML_FILE = _PROJECT_ROOT / "docs/snippets/sponsors.html"
-_SPONSORS_JSON_FILE = _PROJECT_ROOT / "crates/zizmor/data/sponsors.json"
+_THANKS_JSON_FILE = _PROJECT_ROOT / "crates/zizmor/data/thanks.json"
 _README_FILE = _PROJECT_ROOT / "README.md"
 
 
@@ -107,7 +107,7 @@ def render_sponsors_html(
     ).strip()
 
 
-def render_sponsors_json(sponsors: list[Sponsor]) -> str:
+def render_thanks_json(sponsors: list[Sponsor]) -> str:
     return json.dumps(
         [{"name": sponsor["name"], "url": sponsor["url"]} for sponsor in sponsors],
         indent=2,
@@ -129,14 +129,15 @@ def main() -> None:
     active_sponsors = [sponsor for sponsor in sponsors if not sponsor.get("former")]
 
     logo_sponsors, name_sponsors = partition_sponsors(active_sponsors)
-    cli_sponsors = [sponsor for sponsor in active_sponsors if sponsor.get("thanks")]
 
     sponsors_html = render_sponsors_html(logo_sponsors, name_sponsors)
-    sponsors_json = render_sponsors_json(cli_sponsors)
+    thanks_json = render_thanks_json(
+        [sponsor for sponsor in active_sponsors if sponsor.get("thanks")]
+    )
     readme = replace_sponsors_section(_README_FILE.read_text(), sponsors_html)
 
     _SPONSORS_HTML_FILE.write_text(sponsors_html + "\n")
-    _SPONSORS_JSON_FILE.write_text(sponsors_json + "\n")
+    _THANKS_JSON_FILE.write_text(thanks_json + "\n")
     _README_FILE.write_text(readme)
 
 
