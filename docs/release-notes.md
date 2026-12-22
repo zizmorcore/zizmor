@@ -30,6 +30,8 @@ of `zizmor`.
 
     Many thanks to @shaanmajid for implementing this improvement!
 
+- `--format=json` and `--format=sarif` are now faster at writing large reports (#2660)
+
 ### Enhancements 🌱
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
