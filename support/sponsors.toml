@@ -57,3 +57,9 @@ url = "https://github.com/bevanjkay"
 [[sponsors]]
 name = "Joshua Sing"
 url = "https://github.com/joshuasing"
+
+[[sponsors]]
+name = "G-Research"
+url = "https://www.gresearch.co.uk/"
+img = "https://avatars.githubusercontent.com/u/21341965?s=100&v=4"
+thanks = true
