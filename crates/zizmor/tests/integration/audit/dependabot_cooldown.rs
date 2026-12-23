@@ -96,7 +96,7 @@ fn test_config_not_number() -> anyhow::Result<()> {
     Caused by:
         0: configuration error in @@CONFIG@@
         1: invalid syntax for audit `dependabot-cooldown`
-        2: expected an integer
+        2: invalid type: string, expected a nonzero usize
     "
     );
 
@@ -150,7 +150,7 @@ fn test_invalid_config_negative_days() -> anyhow::Result<()> {
     Caused by:
         0: configuration error in @@CONFIG@@
         1: invalid syntax for audit `dependabot-cooldown`
-        2: integer out of range
+        2: invalid value: integer out of range, expected a nonzero usize
     "
     );
 

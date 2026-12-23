@@ -224,7 +224,7 @@ mod tests {
         else {
             panic!("expected a schema error");
         };
-        insta::assert_snapshot!(err, @"$: expected a sequence at bytes 0..2 (line 1, column 1)");
+        insta::assert_snapshot!(err, @"$: invalid type: mapping, expected a sequence at bytes 0..2 (line 1, column 1)");
     }
 
     #[test]
