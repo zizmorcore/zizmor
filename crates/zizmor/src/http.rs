@@ -128,7 +128,8 @@ impl BaseClientBuilder {
     }
 }
 
-/// Bypass cache lookup and storage for this request, leaving the body streaming.
+/// A request extension that tells [`CacheMiddleware`] to skip cache lookups
+/// and return the response without buffering or caching it.
 #[derive(Clone, Copy)]
 pub(crate) struct NoStore;
 
