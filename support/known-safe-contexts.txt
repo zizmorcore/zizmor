@@ -58,3 +58,8 @@ runner.os
 runner.temp
 # GitHub Actions cached tool directory value controlled by the runner itself.
 runner.tool_cache
+
+# Timestamps, which an attacker can control, but to what end?
+# NOTE: Most examples of this should be in _CAPABILITY_OVERRIDES;
+# the contexts below are too generic to be there.
+github.event.changes.due_on.from
