@@ -192,8 +192,7 @@ impl Client {
         let api_client = BaseClient::builder(&api_base)
             .default_headers(api_client_headers)
             .authentication(credential)?
-            // Authenticated GitHub API responses use Cache-Control: private.
-            // Keep the cache scoped to this client and its credentials.
+            // Authenticated GitHub API responses use `Cache-Control: private`.
             .with_middleware(CacheMiddleware::new(1000))
             .build()?;
 

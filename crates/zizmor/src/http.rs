@@ -134,8 +134,8 @@ pub(crate) struct NoStore;
 
 /// An in-memory response cache for a single client and credential.
 ///
-/// As with `ForceCache`, we reuse responses by method and URL until eviction,
-/// ignoring cache directives and freshness.
+/// We reuse responses by method and URL until eviction, ignoring HTTP cache
+/// directives and freshness.
 pub(crate) struct CacheMiddleware {
     responses: MokaCache<(Method, Url), http::Response<Bytes>>,
 }
@@ -180,8 +180,8 @@ impl Middleware for CacheMiddleware {
 
         tracing::debug!("cache was Miss");
         let mut response = next.run(request, extensions).await?;
-        // Keep the status codes previously eligible for ForceCache, including
-        // negative lookups (404) but excluding rate limits (429).
+        // Cache negative lookups (404) to avoid repeated requests for missing
+        // files, but let subsequent requests retry after rate limits (429).
         if !matches!(
             response.status().as_u16(),
             200 | 203 | 204 | 206 | 300 | 301 | 404 | 405 | 410 | 414 | 501
