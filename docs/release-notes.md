@@ -45,6 +45,8 @@ of `zizmor`.
 
 - The [archived-uses] audit now flags @getsentry/action-github-app-token (#2635)
 
+- The [superfluous-actions] audit now recognizes @benc-uk/workflow-dispatch (#2664)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally
