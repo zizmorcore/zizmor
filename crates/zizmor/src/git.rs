@@ -9,7 +9,7 @@ pub(crate) mod types;
 
 use std::{collections::HashSet, sync::Arc};
 
-use http_cache_reqwest::MokaCache;
+use moka::future::Cache as MokaCache;
 use reqwest::{StatusCode, header::InvalidHeaderValue};
 use thiserror::Error;
 use tracing::instrument;
