@@ -655,7 +655,19 @@ mod tests {
             Some(Capability::Structured)
         ));
         assert!(matches!(
+            Capability::from_context("github.event.forkee.archive_url"),
+            Some(Capability::Structured)
+        ));
+        assert!(matches!(
             Capability::from_context("github.event.type.is_enabled"),
+            Some(Capability::Fixed)
+        ));
+        assert!(matches!(
+            Capability::from_context("github.event.forkee.created_at"),
+            Some(Capability::Fixed)
+        ));
+        assert!(matches!(
+            Capability::from_context("github.event.sender.starred_at"),
             Some(Capability::Fixed)
         ));
         assert!(matches!(

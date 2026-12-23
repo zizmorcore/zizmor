@@ -60,42 +60,6 @@ runner.temp
 runner.tool_cache
 
 # Timestamps, which an attacker can control, but to what end?
-github.event.build.created_at
-github.event.build.updated_at
-github.event.changes.category.from.updated_at
-github.event.changes.new_discussion.answer_chosen_at
-github.event.changes.new_discussion.category.updated_at
-github.event.changes.new_repository.template_repository.created_at
-github.event.changes.new_repository.template_repository.pushed_at
-github.event.changes.new_repository.template_repository.updated_at
-github.event.check_suite.head_commit.timestamp
-github.event.comment.created_at
-github.event.comment.updated_at
-github.event.deployment.created_at
-github.event.deployment.updated_at
-github.event.deployment_status.created_at
-github.event.deployment_status.updated_at
-github.event.discussion.answer_chosen_at
-github.event.discussion.category.updated_at
-github.event.forkee.created_at
-github.event.forkee.pushed_at
-github.event.forkee.updated_at
-github.event.issue.closed_at
-github.event.issue.created_at
-github.event.issue.updated_at
-github.event.pull_request.closed_at
-github.event.pull_request.created_at
-github.event.pull_request.merged_at
-github.event.pull_request.updated_at
-github.event.registry_package.created_at
-github.event.registry_package.package_version.created_at
-github.event.registry_package.package_version.package_files.*.created_at
-github.event.registry_package.package_version.package_files.*.updated_at
-github.event.registry_package.package_version.release.created_at
-github.event.registry_package.package_version.release.published_at
-github.event.registry_package.package_version.updated_at
-github.event.registry_package.updated_at
-github.event.repository.template_repository.created_at
-github.event.repository.template_repository.pushed_at
-github.event.repository.template_repository.updated_at
-github.event.workflow_run.head_commit.timestamp
+# NOTE: Most examples of this should be in _CAPABILITY_OVERRIDES;
+# the contexts below are too generic to be there.
+github.event.changes.due_on.from
