@@ -1316,6 +1316,21 @@
     "default_install_hook_types": {
       "description": "A list of hook types which will be used by default when running `pre-commit install`\nhttps://pre-commit.com/#pre-commit-configyaml---top-level",
       "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "commit-msg",
+          "post-checkout",
+          "post-commit",
+          "post-merge",
+          "post-rewrite",
+          "pre-commit",
+          "pre-merge-commit",
+          "pre-push",
+          "pre-rebase",
+          "prepare-commit-msg"
+        ]
+      },
       "default": [
         "pre-commit"
       ]
