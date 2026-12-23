@@ -24,11 +24,10 @@ WORKLOADS = {
     "online-gha-hazmat-da3c3cd": ("woodruffw/gha-hazmat@da3c3cd",),
 }
 
-AUDIT_ARGS = ("--format=plain", "--no-exit-codes", "--no-config")
 
-
-def workload_args(name: str, directory: Path) -> tuple[str, ...]:
+def workload_args(name: str, directory: Path, format: str) -> tuple[str, ...]:
     args = WORKLOADS[name]
+    audit_args = (f"--format={format}", "--no-exit-codes", "--no-config")
 
     if name.startswith("offline-"):
         repository, revision = args
@@ -44,10 +43,10 @@ def workload_args(name: str, directory: Path) -> tuple[str, ...]:
         subprocess.run(["unzip", "-q", str(archive), "-d", str(directory)], check=True)
         repo_name = repository.rsplit("/", 1)[1]
         checkout = directory / f"{repo_name}-{revision}"
-        return ("--offline", *AUDIT_ARGS, str(checkout))
+        return ("--offline", *audit_args, str(checkout))
 
     if name.startswith("online-"):
-        return (*AUDIT_ARGS, *args)
+        return (*audit_args, *args)
 
     return args
 
@@ -155,6 +154,11 @@ def main() -> None:
     parser.add_argument("--only", nargs="+", choices=WORKLOADS, help="Run selected workloads")
     parser.add_argument("--runs", type=int, default=os.environ.get("BENCH_RUNS", "10"))
     parser.add_argument("--warmup", type=int, default=os.environ.get("BENCH_WARMUP", "2"))
+    parser.add_argument(
+        "--format",
+        choices=("plain", "json", "sarif", "github"),
+        default=os.environ.get("BENCH_FORMAT", "plain"),
+    )
     args = parser.parse_args()
 
     if args.runs < 1 or args.warmup < 0:
@@ -193,7 +197,7 @@ def main() -> None:
 
             with TemporaryDirectory() as temporary:
                 directory = Path(temporary)
-                flags = workload_args(name, directory)
+                flags = workload_args(name, directory, args.format)
                 commands = {side: [binary, *flags] for side, binary in binaries.items()}
                 results = benchmark(
                     commands,

@@ -1,7 +1,7 @@
 #![warn(clippy::all, clippy::dbg_macro)]
 
 use std::{
-    io::{Write, stdout},
+    io::{BufWriter, Write, stdout},
     process::ExitCode,
 };
 
@@ -413,25 +413,32 @@ async fn run(app: &mut App) -> Result<ExitCode, Error> {
         }
     }
 
-    match app.output.format {
-        OutputFormat::Plain => output::plain::render_findings(
-            &registry,
-            &results,
-            &app.output.show_audit_urls.into(),
-            &app.output.render_links.into(),
-            app.output.naches,
-        ),
-        OutputFormat::Json | OutputFormat::JsonV1 => {
-            output::json::v1::output(stdout(), results.findings()).map_err(Error::Output)?
+    {
+        let mut buffer = BufWriter::new(stdout().lock());
+        match app.output.format {
+            OutputFormat::Plain => output::plain::render_findings(
+                &registry,
+                &results,
+                &app.output.show_audit_urls.into(),
+                &app.output.render_links.into(),
+                app.output.naches,
+            ),
+            OutputFormat::Json | OutputFormat::JsonV1 => {
+                output::json::v1::output(&mut buffer, results.findings()).map_err(Error::Output)?;
+            }
+            OutputFormat::Sarif => {
+                serde_json::to_writer_pretty(
+                    &mut buffer,
+                    &output::sarif::build(results.findings()),
+                )
+                .map_err(|err| Error::Output(err.into()))?;
+            }
+            OutputFormat::Github => {
+                output::github::output(&mut buffer, results.findings()).map_err(Error::Output)?;
+            }
         }
-        OutputFormat::Sarif => {
-            serde_json::to_writer_pretty(stdout(), &output::sarif::build(results.findings()))
-                .map_err(|err| Error::Output(anyhow!(err)))?
-        }
-        OutputFormat::Github => {
-            output::github::output(stdout(), results.findings()).map_err(Error::Output)?
-        }
-    };
+        buffer.flush().map_err(|err| Error::Output(err.into()))?;
+    }
 
     let all_fixed = if let Some(fix_mode) = app.audit.fix {
         let fix_result =
