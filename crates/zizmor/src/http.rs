@@ -2,12 +2,11 @@
 
 use std::sync::Arc;
 
+use bytes::Bytes;
 use http::Extensions;
-use http_cache_reqwest::{
-    Cache, CacheMode, CacheOptions, HttpCache, HttpCacheOptions, MokaCache, MokaManager,
-};
+use moka::future::Cache as MokaCache;
 use reqwest::{
-    IntoUrl, Method, Request, Response, StatusCode, Url,
+    IntoUrl, Method, Request, Response, ResponseBuilderExt as _, StatusCode, Url,
     header::{HeaderMap, HeaderValue, InvalidHeaderValue},
     retry,
 };
@@ -129,18 +128,23 @@ impl BaseClientBuilder {
     }
 }
 
-pub(crate) struct CacheMiddleware(Cache<MokaManager>);
+/// Bypass cache lookup and storage for this request, leaving the body streaming.
+#[derive(Clone, Copy)]
+pub(crate) struct NoStore;
+
+/// An in-memory response cache for a single client and credential.
+///
+/// As with `ForceCache`, we reuse responses by method and URL until eviction,
+/// ignoring cache directives and freshness.
+pub(crate) struct CacheMiddleware {
+    responses: MokaCache<(Method, Url), http::Response<Bytes>>,
+}
 
 impl CacheMiddleware {
-    pub(crate) fn new(mode: CacheMode, capacity: u64, options: CacheOptions) -> Self {
-        Self(Cache(HttpCache {
-            mode,
-            manager: MokaManager::new(MokaCache::new(capacity)),
-            options: HttpCacheOptions {
-                cache_options: Some(options),
-                ..Default::default()
-            },
-        }))
+    pub(crate) fn new(capacity: u64) -> Self {
+        Self {
+            responses: MokaCache::new(capacity),
+        }
     }
 }
 
@@ -154,12 +158,47 @@ impl Middleware for CacheMiddleware {
     ) -> reqwest_middleware::Result<Response> {
         tracing::debug!("Request URL: {}", request.url());
 
-        let response = self.0.handle(request, extensions, next).await?;
-        if let Some(status) = response.headers().get("x-cache") {
-            let result = if status == "HIT" { "Hit" } else { "Miss" };
-            tracing::debug!("cache was {result}");
+        let method = request.method().clone();
+        let url = request.url().clone();
+        if !matches!(method, Method::GET | Method::HEAD) || extensions.get::<NoStore>().is_some() {
+            let response = next.run(request, extensions).await?;
+            // A successful unsafe request can change the resource at this URL.
+            if !method.is_safe()
+                && (response.status().is_success() || response.status().is_redirection())
+            {
+                self.responses.invalidate(&(Method::GET, url.clone())).await;
+                self.responses.invalidate(&(Method::HEAD, url)).await;
+            }
+            return Ok(response);
         }
 
-        Ok(response)
+        let key = (method, url);
+        if let Some(cached) = self.responses.get(&key).await {
+            tracing::debug!("cache was Hit");
+            return Ok(cached.into());
+        }
+
+        tracing::debug!("cache was Miss");
+        let mut response = next.run(request, extensions).await?;
+        // Keep the status codes previously eligible for ForceCache, including
+        // negative lookups (404) but excluding rate limits (429).
+        if !matches!(
+            response.status().as_u16(),
+            200 | 203 | 204 | 206 | 300 | 301 | 404 | 405 | 410 | 414 | 501
+        ) {
+            return Ok(response);
+        }
+
+        // Preserve the final URL after redirects and share the body across hits.
+        let headers = std::mem::take(response.headers_mut());
+        let mut cached = http::Response::builder()
+            .url(response.url().clone())
+            .status(response.status())
+            .version(response.version())
+            .body(response.bytes().await?)
+            .map_err(reqwest_middleware::Error::middleware)?;
+        *cached.headers_mut() = headers;
+        self.responses.insert(key, cached.clone()).await;
+        Ok(cached.into())
     }
 }

@@ -5,7 +5,6 @@ use std::{collections::HashMap, fmt::Display, io, ops::RangeBounds as _, str::Fr
 use async_compression::tokio::bufread::GzipDecoder;
 use camino::Utf8Path;
 use futures::{StreamExt as _, TryStreamExt as _, stream};
-use http_cache_reqwest::{CacheMode, CacheOptions};
 use itertools::Itertools as _;
 use reqwest::{
     StatusCode, Url,
@@ -21,7 +20,7 @@ use tracing::instrument;
 use crate::{
     CollectionOptions,
     git::types::{Oid, OidRef},
-    http::{BaseClient, CacheMiddleware, Credential},
+    http::{BaseClient, CacheMiddleware, Credential, NoStore},
     models::{
         repo_ref::Slug,
         version::{Version, VersionNumber, VersionRange},
@@ -193,15 +192,9 @@ impl Client {
         let api_client = BaseClient::builder(&api_base)
             .default_headers(api_client_headers)
             .authentication(credential)?
-            .with_middleware(CacheMiddleware::new(
-                CacheMode::ForceCache,
-                1000,
-                CacheOptions {
-                    // Authenticated GitHub API responses use Cache-Control: private.
-                    shared: false,
-                    ..Default::default()
-                },
-            ))
+            // Authenticated GitHub API responses use Cache-Control: private.
+            // Keep the cache scoped to this client and its credentials.
+            .with_middleware(CacheMiddleware::new(1000))
             .build()?;
 
         Ok(Self {
@@ -666,7 +659,7 @@ impl Client {
             .api_client
             .get(&url)
             // The cache middleware buffers the full response when caching is enabled.
-            .with_extension(CacheMode::NoStore)
+            .with_extension(NoStore)
             .send()
             .await
             .map_err(ClientError::from)?
