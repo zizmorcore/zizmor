@@ -67,6 +67,11 @@ of `zizmor`.
 
     Many thanks to @edgarrmondragon for implementing this fix!
 
+- Fixed a bug where several contexts were incorrectly classified,
+  resulting in false positives in the [template-injection] audit (#2665)
+
+    Many thanks to @funnelfiasco for implementing this fix!
+
 ## 1.33.1
 
 ### Bug Fixes 🐛
