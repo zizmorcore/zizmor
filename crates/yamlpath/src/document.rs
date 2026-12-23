@@ -148,10 +148,7 @@ impl Document {
     /// An omitted mapping value has no source text.
     pub fn value_range(&self, route: &Route) -> Result<Option<Range<usize>>, QueryError> {
         let node = self.resolved(self.lookup(route)?.id);
-        let span = match &node.kind {
-            NodeKind::Scalar(scalar) => scalar.span,
-            _ => node.span,
-        };
+        let span = node.scalar_span().unwrap_or(node.span);
         Ok((!span.is_empty()).then(|| range(span)))
     }
 
