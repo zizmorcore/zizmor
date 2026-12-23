@@ -1502,7 +1502,7 @@ Switch to hash-pinned actions.
 
 | Type     | Examples                | Introduced in | Works offline  | Auto-fixes available | Configurable |
 |----------|-------------------------|---------------|----------------|--------------------| ---------------|
-| Workflow, Action  | [ref-version-mismatch.yml] | v1.14.0       | ✅             | ⚠️                 | ❌  |
+| Workflow, Action, pre-commit  | [ref-version-mismatch.yml] | v1.14.0       | ❌             | ⚠️                 | ❌  |
 
 [ref-version-mismatch.yml]: https://github.com/zizmorcore/zizmor/blob/main/crates/zizmor/tests/integration/test-data/ref-version-mismatch.yml
 
@@ -1512,13 +1512,13 @@ Switch to hash-pinned actions.
     lockfile. See [GitHub Actions workflow lockfiles](./usage.md#workflow-lockfiles)
     for more information.
 
-Detects `#!yaml uses:` clauses where a hash-pinned action's version comment
-(used by tools like Dependabot) is mismatched with the pinned commit, or
-missing entirely.
+Detects missing or mismatched version comments on hash-pinned Git repository
+references in GitHub Actions `#!yaml uses:` clauses and pre-commit `#!yaml rev:`
+fields.
 
 This can happen innocently when a user (or automation) updates a hash-pinned
-`#!yaml uses:` clause to a newer commit but forgets to update the associated
-version comment. It can also happen when an action is pinned directly to a
+reference to a newer commit but forgets to update the associated version
+comment. It can also happen when an action or hook repository is pinned to a
 commit hash without any version comment at all.
 
 When the comment is stale, tools like Dependabot may silently ignore it instead
@@ -1529,6 +1529,14 @@ version is in use.
 Missing version comments are reported only with the pedantic persona. If a
 different inline comment is already present, zizmor reports the finding but
 does not rewrite that comment automatically.
+
+Both input types recognize version comments such as `# v1.2.3`,
+`# tag=v1.2.3`, and `# version: v1.2.3`. For GitHub Actions, zizmor also
+recognizes Ratchet comments like `# ratchet:owner/repo@v1.2.3`.
+
+For pre-commit, zizmor recognizes and writes `# frozen: v1.2.3` comments,
+matching `pre-commit autoupdate --freeze`. This audit skips pre-commit
+repositories hosted outside GitHub.
 
 ### Remediation
 

@@ -68,6 +68,31 @@ impl std::fmt::Display for Slug<'_> {
     }
 }
 
+/// The kind of input a repository reference comes from.
+#[derive(Clone, Copy)]
+pub(crate) enum RefSource {
+    GitHubActions,
+    PreCommit,
+}
+
+impl RefSource {
+    /// The YAML field containing the reference.
+    pub(crate) fn field(self) -> &'static str {
+        match self {
+            Self::GitHubActions => "uses",
+            Self::PreCommit => "rev",
+        }
+    }
+
+    pub(crate) fn version_comment(self, tag: &str) -> String {
+        match self {
+            Self::GitHubActions => format!("# {tag}"),
+            // Match pre-commit autoupdate --freeze.
+            Self::PreCommit => format!("# frozen: {tag}"),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum RepoRef<'doc> {
     /// A repository reference from a `uses:` clause.
@@ -189,6 +214,14 @@ impl<'doc> RepoRef<'doc> {
         match self {
             RepoRef::Uses(uses) => uses.subpath(),
             RepoRef::Url { .. } | RepoRef::Scp { .. } => None,
+        }
+    }
+
+    /// The original `uses:` value or the revision supplied alongside a URL or SCP target.
+    pub(crate) fn raw(&self) -> &'doc str {
+        match self {
+            Self::Uses(uses) => uses.raw(),
+            Self::Url { git_ref, .. } | Self::Scp { git_ref, .. } => git_ref,
         }
     }
 

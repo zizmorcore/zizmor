@@ -45,6 +45,8 @@ of `zizmor`.
 
 - The [archived-uses] audit now flags @getsentry/action-github-app-token (#2635)
 
+- The [ref-version-mismatch] audit now supports pre-commit config inputs (#2652)
+
 ### Bug Fixes 🐛
 
 - Fixed a bug where the [dangerous-checkout] audit accidentally

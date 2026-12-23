@@ -22,7 +22,7 @@ fn test_ref_version_mismatch() -> Result<()> {
        = note: audit confidence → High
        = note: this finding has an auto-fix
 
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:25:77
        |
     25 |       - uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7 # v3.8.1
@@ -33,7 +33,7 @@ fn test_ref_version_mismatch() -> Result<()> {
        = note: audit confidence → High
        = note: this finding has an auto-fix
 
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:28:77
        |
     28 |       - uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7 # v300000.8.1
@@ -71,7 +71,7 @@ fn test_missing_version_comment_pedantic() -> Result<()> {
        = note: audit confidence → High
        = note: this finding has an auto-fix
 
-    help[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    help[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:16:15
        |
     16 |       - uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
@@ -81,7 +81,7 @@ fn test_missing_version_comment_pedantic() -> Result<()> {
        = tip: add version comment '# v3.8.2'
        = note: this finding has an auto-fix
 
-    help[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    help[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:19:15
        |
     19 |       - uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7 # some comment
@@ -90,7 +90,7 @@ fn test_missing_version_comment_pedantic() -> Result<()> {
        = note: audit confidence → High
        = tip: rewrite comment to include '# v3.8.2'
 
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:25:77
        |
     25 |       - uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7 # v3.8.1
@@ -101,7 +101,7 @@ fn test_missing_version_comment_pedantic() -> Result<()> {
        = note: audit confidence → High
        = note: this finding has an auto-fix
 
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:28:77
        |
     28 |       - uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7 # v300000.8.1
@@ -156,7 +156,7 @@ fn test_issue_1853() -> Result<()> {
             .input(input_under_test("ref-version-mismatch/issue-1853-repro.yml"))
             .run()?,
         @"
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:14:75
        |
     14 |         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v9.9.9
@@ -260,7 +260,7 @@ fn test_issue_2321() -> Result<()> {
             .input(input_under_test("ref-version-mismatch/issue-2321-repro.yml"))
             .run()?,
         @"
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:14:87
        |
     14 |         uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
@@ -290,7 +290,7 @@ fn test_issue_2324() -> Result<()> {
             .input(input_under_test("ref-version-mismatch/issue-2324-repro.yml"))
             .run()?,
         @"
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:11:104
        |
     11 |     uses: docker/github-builder/.github/workflows/build.yml@58cb9f5b71b1836d6f690c1e95effdeb9b98cb8a # v1.16.0
@@ -321,7 +321,7 @@ fn test_issue_2393() -> Result<()> {
             .input(input_under_test("ref-version-mismatch/issue-2393-repro.yml"))
             .run()?,
         @"
-    warning[ref-version-mismatch]: action's hash pin has mismatched or missing version comment
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
       --> @@INPUT@@:18:20
        |
     18 |       - uses: |- # v1.2.3
@@ -709,6 +709,129 @@ jobs:
          name: job1
     -    uses: docker/github-builder/.github/workflows/build.yml@58cb9f5b71b1836d6f690c1e95effdeb9b98cb8a # v1.16.0
     +    uses: docker/github-builder/.github/workflows/build.yml@58cb9f5b71b1836d6f690c1e95effdeb9b98cb8a # v1.17.0
+    "
+    );
+
+    Ok(())
+}
+
+#[cfg_attr(not(feature = "gh-token-tests"), ignore)]
+#[test]
+fn test_pre_commit() -> Result<()> {
+    insta::assert_snapshot!(
+        Zizmor::cargo_bin()
+            .offline(NetworkMode::AssertOnline)
+            .args(["--persona=pedantic"])
+            .input(input_under_test(
+                "ref-version-mismatch/pre-commit/.pre-commit-config.yaml"
+            ))
+            .run()?,
+        @"
+    error[unpinned-uses]: unpinned repository reference
+      --> @@INPUT@@:28:10
+       |
+    27 |   - repo: https://github.com/pre-commit/pre-commit-hooks
+       |           ---------------------------------------------- this pre-commit hook
+    28 |     rev: v6.0.0
+       |          ^^^^^^ is not pinned to a hash (required by blanket policy)
+       |
+       = note: audit confidence → High
+       = note: this finding has an auto-fix
+
+    warning[ref-version-mismatch]: hash pin has a mismatched or missing version comment
+      --> @@INPUT@@:10:62
+       |
+     9 |   - repo: https://github.com/pre-commit/pre-commit-hooks
+       |                              --------------------------- this repo
+    10 |     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v5.0.0
+       |          ----------------------------------------            ^^^^^^ tag points to commit cef0300fd0fc
+       |          |
+       |          is pointed to by tag v6.0.0
+       |
+       = note: audit confidence → High
+       = note: this finding has an auto-fix
+
+    help[ref-version-mismatch]: hash pin has a mismatched or missing version comment
+      --> @@INPUT@@:16:10
+       |
+    15 |   - repo: https://github.com/pre-commit/pre-commit-hooks
+       |                              --------------------------- this repo
+    16 |     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c
+       |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing version comment
+       |
+       = note: audit confidence → High
+       = tip: add version comment '# frozen: v6.0.0'
+       = note: this finding has an auto-fix
+
+    help[ref-version-mismatch]: hash pin has a mismatched or missing version comment
+      --> @@INPUT@@:22:10
+       |
+    21 |   - repo: https://github.com/pre-commit/pre-commit-hooks
+       |                              --------------------------- this repo
+    22 |     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # some comment
+       |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment does not contain a version
+       |
+       = note: audit confidence → High
+       = tip: rewrite comment to include '# frozen: v6.0.0'
+
+    4 findings (3 unsafe fixes): 0 informational, 2 low, 1 medium, 1 high
+    "
+    );
+
+    Ok(())
+}
+
+#[cfg(feature = "gh-token-tests")]
+#[test]
+fn test_fix_pre_commit() -> anyhow::Result<()> {
+    use zizmor_dev::WorkspaceBuilder;
+
+    let config_content = r#"
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v5.0.0
+    hooks:
+      - id: trailing-whitespace
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c
+    hooks:
+      - id: trailing-whitespace
+"#;
+
+    let workspace = WorkspaceBuilder::default().is_git_repo(true).build()?;
+    workspace.add_file(".pre-commit-config.yaml", config_content);
+
+    insta::assert_snapshot!(
+        &workspace.diff(".pre-commit-config.yaml", |workspace| {
+            Zizmor::cargo_bin()
+                .args(["--fix=all", "--persona=pedantic"])
+                .offline(NetworkMode::AssertOnline)
+                .input(workspace.path())
+                .run()
+        })?,
+        @"
+    @@ -1,14 +1,14 @@
+     ⏎
+     repos:
+       - repo: https://github.com/pre-commit/pre-commit-hooks
+    -    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v5.0.0
+    +    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+         hooks:
+           - id: trailing-whitespace
+       - repo: https://github.com/pre-commit/pre-commit-hooks
+    -    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v5.0.0
+    +    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+         hooks:
+           - id: trailing-whitespace
+       - repo: https://github.com/pre-commit/pre-commit-hooks
+    -    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c
+    +    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+         hooks:
+           - id: trailing-whitespace
     "
     );
 

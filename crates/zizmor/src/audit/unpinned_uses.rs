@@ -11,7 +11,7 @@ use crate::finding::location::Locatable;
 use crate::finding::{Confidence, Finding, Fix, Severity};
 use crate::git;
 use crate::models::pre_commit;
-use crate::models::repo_ref::RepoRef;
+use crate::models::repo_ref::{RefSource, RepoRef};
 use crate::models::version::Version;
 use crate::models::workflow::ReusableWorkflowCallJob;
 use crate::models::{AsDocument, StepCommon, action::CompositeStep, workflow::Step};
@@ -28,6 +28,7 @@ impl UnpinnedUses {
         &self,
         parent: &impl Locatable<'doc>,
         repo: &RepoRef<'doc>,
+        source: RefSource,
     ) -> Option<Fix<'doc>> {
         let client = self.client.as_ref()?;
         let slug = repo.slug()?;
@@ -72,27 +73,23 @@ impl UnpinnedUses {
             Ok(None) | Err(_) => Cow::Borrowed(git_ref),
         };
 
-        let (field, title, replacement, comment) = match repo {
-            RepoRef::Uses(uses) => {
-                let action = match uses.subpath() {
+        let (title, replacement) = match source {
+            RefSource::GitHubActions => {
+                let action = match repo.subpath() {
                     Some(subpath) => Cow::Owned(format!("{slug}/{subpath}")),
                     None => Cow::Borrowed(slug.slug()),
                 };
                 (
-                    "uses",
                     format!("pin {action}@{git_ref} to {commit}"),
                     format!("{action}@{commit}"),
-                    format!("# {longest_tag}"),
                 )
             }
-            RepoRef::Url { .. } | RepoRef::Scp { .. } => (
-                "rev",
+            RefSource::PreCommit => (
                 format!("pin {slug} to {commit}"),
                 commit.as_str().to_owned(),
-                format!("# frozen: {longest_tag}"),
             ),
         };
-        let location = parent.location().with_keys([field.into()]);
+        let location = parent.location().with_keys([source.field().into()]);
 
         Some(Fix {
             title,
@@ -106,7 +103,7 @@ impl UnpinnedUses {
                 Patch {
                     route: location.route,
                     operation: Op::EmplaceComment {
-                        new: comment.into(),
+                        new: source.version_comment(&longest_tag).into(),
                     },
                 },
             ],
@@ -163,7 +160,10 @@ impl UnpinnedUses {
                     .annotated(annotation),
             );
 
-        if let Some(fix) = self.attempt_fix(parent, &repo).await {
+        if let Some(fix) = self
+            .attempt_fix(parent, &repo, RefSource::GitHubActions)
+            .await
+        {
             builder = builder.fix(fix);
         }
 
@@ -283,7 +283,10 @@ impl Audit for UnpinnedUses {
                     .primary(),
             );
 
-        if let Some(fix) = self.attempt_fix(repo, &repo_ref).await {
+        if let Some(fix) = self
+            .attempt_fix(repo, &repo_ref, RefSource::PreCommit)
+            .await
+        {
             builder = builder.fix(fix);
         }
 

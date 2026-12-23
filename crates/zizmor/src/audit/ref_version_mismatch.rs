@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use github_actions_models::common::{RepositoryUses, Uses};
+use github_actions_models::common::Uses;
 use subfeature::Subfeature;
 use yamlpatch::{Op, Patch};
 
@@ -7,13 +7,14 @@ use crate::{
     audit::{Audit, AuditError, AuditLoadError, AuditState, audit_meta},
     finding::{
         Confidence, Finding, Fix, Persona, Severity,
-        location::{Comment, Feature, Locatable, Location, Routable as _},
+        location::{Comment, Feature, Locatable, Location, SymbolicLocation},
     },
     git,
     models::{
         AsDocument, StepCommon,
         action::CompositeStep,
-        repo_ref::RepoRef,
+        pre_commit,
+        repo_ref::{RefSource, RepoRef},
         version::RawVersion,
         workflow::{ReusableWorkflowCallJob, Step},
     },
@@ -40,18 +41,26 @@ pub(crate) struct RefVersionMismatch {
 
 impl RefVersionMismatch {
     fn extract_version_from_comments<'doc>(
+        source: RefSource,
         comments: &'doc [Comment<'doc>],
     ) -> Option<(&'doc str, &'doc Comment<'doc>)> {
         for comment in comments {
-            if let Some(version) = RawVersion::from_comment(comment) {
+            let version = match source {
+                RefSource::GitHubActions => RawVersion::from_comment(comment),
+                RefSource::PreCommit => RawVersion::from_pre_commit_comment(comment),
+            };
+            if let Some(version) = version {
                 return Some((version.as_raw(), comment));
             }
         }
         None
     }
 
-    fn detect_version_comment<'doc>(comments: &'doc [Comment<'doc>]) -> VersionCommentState<'doc> {
-        match Self::extract_version_from_comments(comments) {
+    fn detect_version_comment<'doc>(
+        source: RefSource,
+        comments: &'doc [Comment<'doc>],
+    ) -> VersionCommentState<'doc> {
+        match Self::extract_version_from_comments(source, comments) {
             Some((version, comment)) => VersionCommentState::Version { version, comment },
             None if comments.is_empty() => VersionCommentState::Missing,
             None => VersionCommentState::NonVersionComments,
@@ -59,103 +68,132 @@ impl RefVersionMismatch {
     }
 
     /// Create a Fix for updating the version comment to match the pinned hash
-    fn update_version_comment_fix<'a, 'doc, S>(&self, parent: &'a S, correct_tag: &str) -> Fix<'doc>
-    where
-        S: Locatable<'doc> + AsDocument<'a, 'doc>,
-    {
+    fn update_version_comment_fix<'doc>(
+        location: SymbolicLocation<'doc>,
+        correct_tag: &str,
+        new_comment: String,
+    ) -> Fix<'doc> {
         Fix {
             title: format!("update version comment to match pinned hash: {correct_tag}"),
-            key: parent.location().key,
+            key: location.key,
             disposition: Default::default(),
             patches: vec![Patch {
-                route: parent.route().with_key("uses"),
+                route: location.route,
                 operation: Op::ReplaceComment {
-                    new: format!("# {correct_tag}").into(),
+                    new: new_comment.into(),
                 },
             }],
         }
     }
 
     /// Create a Fix for adding a version comment where none exists
-    fn add_version_comment_fix<'a, 'doc, S>(parent: &'a S, tag: &str) -> Fix<'doc>
-    where
-        S: Locatable<'doc> + AsDocument<'a, 'doc>,
-    {
+    fn add_version_comment_fix<'doc>(
+        location: SymbolicLocation<'doc>,
+        tag: &str,
+        new_comment: String,
+    ) -> Fix<'doc> {
         Fix {
             title: format!("add version comment: {tag}"),
-            key: parent.location().key,
+            key: location.key,
             disposition: Default::default(),
             patches: vec![Patch {
-                route: parent.route().with_key("uses"),
+                route: location.route,
                 operation: Op::EmplaceComment {
-                    new: format!("# {tag}").into(),
+                    new: new_comment.into(),
                 },
             }],
         }
     }
 
-    async fn process_uses<'a, 'doc, S>(
+    async fn process_ref<'a, 'doc, S>(
         &self,
-        uses: &'doc RepositoryUses,
+        repo_ref: RepoRef<'doc>,
+        source: RefSource,
         parent: &'a S,
     ) -> Result<Option<Finding<'doc>>, AuditError>
     where
         S: Locatable<'doc> + AsDocument<'a, 'doc>,
     {
-        // Only check steps that have commit refs (not symbolic refs like v1.0.0)
-        let Some(commit_oid) = RepoRef::from(uses).oid() else {
+        // Only check refs that are commits (not symbolic refs like v1.0.0)
+        let Some(commit_oid) = repo_ref.oid() else {
+            return Ok(None);
+        };
+
+        // We can only look up refs for GitHub repositories.
+        let Some(slug) = repo_ref.slug() else {
+            tracing::debug!(
+                "ref-version-mismatch: skipping non-GitHub pre-commit repo at {:?}",
+                parent.location().route
+            );
             return Ok(None);
         };
 
         let parent_location = parent.location();
-        let uses_location = parent_location
-            .with_keys(["uses".into()])
+        let ref_location = parent_location
+            .with_keys([source.field().into()])
             .concretize(parent.as_document())
             .map_err(Self::err)?;
 
-        let comment_version_state = Self::detect_version_comment(&uses_location.concrete.comments);
+        // Unlike `uses:`, a pre-commit `rev:` doesn't identify the repository.
+        let finding = || match source {
+            RefSource::GitHubActions => Self::finding(),
+            RefSource::PreCommit => Self::finding().add_location(
+                parent
+                    .location_with_grip()
+                    .subfeature(Subfeature::new(0, slug.slug())),
+            ),
+        };
+
+        let comment_version_state =
+            Self::detect_version_comment(source, &ref_location.concrete.comments);
 
         let (version, comment) = match comment_version_state {
             VersionCommentState::Version { version, comment } => (version, comment),
             VersionCommentState::Missing | VersionCommentState::NonVersionComments => {
-                // Hash-pinned action without a recognized version comment.
+                // Hash-pinned ref without a recognized version comment.
                 let Some(tag) = self
                     .client
-                    .longest_tag_for_oid(uses.slug(), uses.subpath(), commit_oid)
+                    .longest_tag_for_oid(slug.slug(), repo_ref.subpath(), commit_oid)
                     .await
                     .map_err(Self::err)?
                 else {
                     return Ok(None);
                 };
 
+                let new_comment = source.version_comment(&tag);
                 let (annotation, tip) = match comment_version_state {
                     VersionCommentState::Missing => (
                         "missing version comment",
-                        format!("add version comment '# {tag}'"),
+                        format!("add version comment '{new_comment}'"),
                     ),
                     VersionCommentState::NonVersionComments => (
                         "comment does not contain a version",
-                        format!("rewrite comment to include '# {tag}'"),
+                        format!("rewrite comment to include '{new_comment}'"),
                     ),
                     VersionCommentState::Version { .. } => unreachable!(),
                 };
 
-                let mut builder = Self::finding()
+                let mut builder = finding()
                     .severity(Severity::Low)
                     .confidence(Confidence::High)
                     .persona(Persona::Pedantic)
                     .add_location(parent_location.hidden())
                     .add_location(
-                        uses_location
+                        ref_location
                             .symbolic
+                            .clone()
                             .primary()
-                            .subfeature(Subfeature::new(0, uses.raw()))
+                            .subfeature(Subfeature::new(0, repo_ref.raw()))
                             .annotated(annotation),
                     )
                     .tip(tip);
 
                 if matches!(comment_version_state, VersionCommentState::Missing) {
-                    builder = builder.fix(Self::add_version_comment_fix(parent, &tag));
+                    builder = builder.fix(Self::add_version_comment_fix(
+                        ref_location.symbolic,
+                        &tag,
+                        new_comment,
+                    ));
                 }
 
                 return Ok(Some(builder.build(parent).map_err(Self::err)?));
@@ -164,7 +202,7 @@ impl RefVersionMismatch {
 
         let git_ref = self
             .client
-            .lookup_ref(uses.slug(), version)
+            .lookup_ref(slug.slug(), version)
             .await
             .map_err(Self::err)?;
 
@@ -187,7 +225,7 @@ impl RefVersionMismatch {
 
         let comment_location = match git_ref {
             Some(commit_for_ref) => Location::new(
-                uses_location.symbolic.clone().primary().annotated(format!(
+                ref_location.symbolic.clone().primary().annotated(format!(
                     "{kind} points to commit {short_commit}",
                     kind = commit_for_ref.kind(),
                     short_commit = &commit_for_ref.oid().as_str()[..12]
@@ -195,7 +233,7 @@ impl RefVersionMismatch {
                 Feature::from_subfeature(&subfeature, parent),
             ),
             None => Location::new(
-                uses_location
+                ref_location
                     .symbolic
                     .clone()
                     .primary()
@@ -204,7 +242,7 @@ impl RefVersionMismatch {
             ),
         };
 
-        let mut builder = Self::finding()
+        let mut builder = finding()
             .severity(Severity::Medium)
             .confidence(Confidence::High)
             .add_location(parent.location().hidden())
@@ -212,18 +250,23 @@ impl RefVersionMismatch {
 
         if let Some(suggestion) = self
             .client
-            .longest_tag_for_oid(uses.slug(), uses.subpath(), commit_oid)
+            .longest_tag_for_oid(slug.slug(), repo_ref.subpath(), commit_oid)
             .await
             .map_err(Self::err)?
         {
             builder = builder.add_location(parent_location.hidden()).add_location(
-                uses_location
+                ref_location
                     .symbolic
-                    .subfeature(Subfeature::new(0, uses.raw()))
+                    .clone()
+                    .subfeature(Subfeature::new(0, repo_ref.raw()))
                     .annotated(format!("is pointed to by tag {suggestion}")),
             );
             // Add auto-fix to update the version comment to match the pinned hash
-            builder = builder.fix(self.update_version_comment_fix(parent, &suggestion));
+            builder = builder.fix(Self::update_version_comment_fix(
+                ref_location.symbolic,
+                &suggestion,
+                source.version_comment(&suggestion),
+            ));
         }
 
         Ok(Some(builder.build(parent).map_err(Self::err)?))
@@ -237,14 +280,15 @@ impl RefVersionMismatch {
             return Ok(None);
         };
 
-        self.process_uses(uses, step).await
+        self.process_ref(uses.into(), RefSource::GitHubActions, step)
+            .await
     }
 }
 
 audit_meta!(
     RefVersionMismatch,
     "ref-version-mismatch",
-    "action's hash pin has mismatched or missing version comment"
+    "hash pin has a mismatched or missing version comment"
 );
 
 #[async_trait::async_trait]
@@ -301,7 +345,28 @@ impl Audit for RefVersionMismatch {
             return Ok(vec![]);
         };
 
-        Ok(self.process_uses(uses, job).await?.into_iter().collect())
+        Ok(self
+            .process_ref(uses.into(), RefSource::GitHubActions, job)
+            .await?
+            .into_iter()
+            .collect())
+    }
+
+    async fn audit_pre_commit_config_repo<'doc>(
+        &self,
+        repo: &pre_commit::Repo<'doc>,
+        _group: &crate::registry::input::InputGroup,
+    ) -> Result<Vec<Finding<'doc>>, AuditError> {
+        // `local`, `meta`, etc. have no remote ref to check.
+        let Some(remote) = repo.repo() else {
+            return Ok(vec![]);
+        };
+
+        Ok(self
+            .process_ref(remote.into(), RefSource::PreCommit, repo)
+            .await?
+            .into_iter()
+            .collect())
     }
 }
 
@@ -334,7 +399,10 @@ runs:
             .unwrap();
 
         assert_matches!(
-            RefVersionMismatch::detect_version_comment(&uses_location.concrete.comments),
+            RefVersionMismatch::detect_version_comment(
+                RefSource::GitHubActions,
+                &uses_location.concrete.comments
+            ),
             VersionCommentState::NonVersionComments,
         );
     }
