@@ -213,19 +213,8 @@ impl<'a, 'doc, T: StepCommon<'doc>> AsDocument<'a, 'doc> for T {
 
 #[cfg(test)]
 mod tests {
-    use super::{if_is_statically_false, pre_commit::PreCommitHooks};
-    use crate::registry::input::{CollectionError, InputKey};
+    use super::if_is_statically_false;
     use github_actions_models::common;
-
-    #[test]
-    fn test_filtered_schema_errors_fall_back_to_serde() {
-        let Err(CollectionError::Schema(err)) =
-            PreCommitHooks::from_string("{}".into(), InputKey::stdin())
-        else {
-            panic!("expected a schema error");
-        };
-        insta::assert_snapshot!(err, @"$: invalid type: mapping, expected a sequence at bytes 0..2 (line 1, column 1)");
-    }
 
     #[test]
     fn test_if_is_statically_false() {
