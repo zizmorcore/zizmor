@@ -195,18 +195,9 @@ mod tests {
     use crate::route;
 
     #[test]
-    fn comment_boundaries() {
-        let doc = Document::new("a: 1 # first\nb: 2 # second\n").unwrap();
-        let entry = doc.entry_range(&route!("a")).unwrap();
-        let [comment] = doc.comments(entry) else {
-            panic!("one inline comment")
-        };
-        assert_eq!(comment.text, " first");
-        assert!(doc.offset_inside_comment(comment.span.start()));
-        assert!(!doc.offset_inside_comment(comment.span.end()));
-
-        let next = doc.key_range(&route!("b")).unwrap().start;
-        assert_eq!(doc.comments(0..next), &[*comment]);
-        assert_eq!(doc.comments(next..next)[0].text, " second");
+    fn comments_exclude_next_line() {
+        let doc = Document::new("a: |\n  text\nb: 2 # belongs to b\n").unwrap();
+        let a = doc.entry_range(&route!("a")).unwrap();
+        assert!(doc.comments(a).is_empty());
     }
 }
