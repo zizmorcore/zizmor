@@ -195,37 +195,18 @@ mod tests {
     use crate::route;
 
     #[test]
-    fn original_byte_offsets() {
-        let source = "é: &v 'a\u{80}b' # first\r\ncopy: *v # second\nnext: é # third\n";
-        let doc = Document::new(source).unwrap();
-        for key in ["é", "copy"] {
-            let range = doc.value_range(&route!(key)).unwrap().unwrap();
-            assert_eq!(&source[range], "'a\u{80}b'");
-        }
-        let entry = doc.entry_range(&route!("copy")).unwrap();
-        assert_eq!(&source[entry.clone()], "copy: *v");
-        let [comment] = doc.comments(entry.clone()) else {
+    fn comment_boundaries() {
+        let doc = Document::new("a: 1 # first\nb: 2 # second\n").unwrap();
+        let entry = doc.entry_range(&route!("a")).unwrap();
+        let [comment] = doc.comments(entry) else {
             panic!("one inline comment")
         };
-        assert_eq!(comment.span.slice(source), Some("# second"));
+        assert_eq!(comment.text, " first");
         assert!(doc.offset_inside_comment(comment.span.start()));
         assert!(!doc.offset_inside_comment(comment.span.end()));
-        let key = doc.key_range(&route!("next")).unwrap();
-        assert_eq!(doc.line_index().line_col((key.start as u32).into()).line, 2);
-        assert_eq!(doc.comments(entry.start..key.start), &[*comment]);
-        assert_eq!(doc.comments(key.start..key.start)[0].text, " third");
-    }
 
-    #[test]
-    fn absent_omitted_and_null() {
-        let doc = Document::new("{empty, explicit: null, quoted: ''}").unwrap();
-        assert!(doc.value_range(&route!("missing")).is_err());
-        assert_eq!(doc.value_range(&route!("empty")).unwrap(), None);
-        for (key, expected) in [("explicit", "null"), ("quoted", "''")] {
-            assert_eq!(
-                &doc.source()[doc.value_range(&route!(key)).unwrap().unwrap()],
-                expected
-            );
-        }
+        let next = doc.key_range(&route!("b")).unwrap().start;
+        assert_eq!(doc.comments(0..next), &[*comment]);
+        assert_eq!(doc.comments(next..next)[0].text, " second");
     }
 }

@@ -21,6 +21,9 @@ testcase:
   flow3: { emptykey: }
   flow4: { emptykey }
 
+  explicit_null: null
+  quoted_empty: ''
+
   comments:
     foo: bar # hello
     abc: def # world
@@ -74,6 +77,14 @@ queries:
   - query: [flow4, emptykey]
     mode: exact
     expected: "<<empty>>"
+
+  - query: [explicit_null]
+    mode: exact
+    expected: "null"
+
+  - query: [quoted_empty]
+    mode: exact
+    expected: "''"
 
   - query: [comments, foo]
     mode: exact
