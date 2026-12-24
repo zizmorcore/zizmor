@@ -24,11 +24,9 @@ queries:
     expected: "foo: # comment here\n    bar:\n      - 123"
 
   - query: [foo, bar, 0]
-    # TODO: ideally would be "- 123 # another comment"
     expected: "123"
 
   - query: [flow]
-    # TODO: ideally would be "flow: [1, 2, 3] # another comment"
     expected: "flow: [1, 2, 3]"
 
   - query: [indexing, 2]
