@@ -17,6 +17,7 @@ use std::fmt::Write as _;
 pub(crate) mod action;
 pub(crate) mod coordinate;
 pub(crate) mod dependabot;
+pub(crate) mod docker;
 pub(crate) mod inputs;
 pub(crate) mod lock;
 pub(crate) mod pre_commit;
