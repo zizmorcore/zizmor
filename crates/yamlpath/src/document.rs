@@ -17,7 +17,7 @@ self_cell::self_cell! {
     impl {Debug}
 }
 
-/// Errors following a route in a YAML input.
+/// Possible errors when performing YAML path routes.
 #[derive(Debug, Error)]
 pub enum QueryError {
     /// A route needs a single document to start from.
@@ -31,7 +31,7 @@ pub enum QueryError {
     ExpectedKey,
 }
 
-/// Parsed YAML and a line index into its original source.
+/// Represents a queryable YAML document.
 #[derive(Debug)]
 pub struct Document {
     parsed: Parsed,
@@ -39,7 +39,7 @@ pub struct Document {
 }
 
 impl Document {
-    /// Parse UTF-8 input. Routes and typed deserialization require a single document.
+    /// Construct a new `Document` from the given YAML.
     pub fn new(source: impl Into<String>) -> Result<Self, astral_yaml::Error> {
         let parsed = Parsed::try_new(source.into(), |source| {
             astral_yaml::parse_with_options(source, Self::parse_options())
@@ -61,17 +61,19 @@ impl Document {
         self.parsed.borrow_dependent()
     }
 
-    /// Original text, including line endings.
+    /// Return a view of the original YAML source that this document was
+    /// loaded from.
     pub fn source(&self) -> &str {
         self.stream().source()
     }
 
-    /// Original-source line and column lookup.
+    /// Returns a [`LineIndex`] for this document, which can be used
+    /// to efficiently map between byte offsets and line coordinates.
     pub fn line_index(&self) -> &LineIndex {
         &self.lines
     }
 
-    /// Whether any node introduces an anchor.
+    /// Returns whether this document contains any YAML anchors.
     pub fn has_anchors(&self) -> bool {
         self.stream()
             .nodes()
@@ -154,12 +156,17 @@ impl Document {
 
     /// YAML comments on the lines occupied by a finding, in source order.
     pub fn comments(&self, range: Range<usize>) -> &[Comment<'_>] {
+        // NOTE: We can't use LineIndex::lines() to extract the comment-eligible
+        // lines, because it doesn't include full line spans if the input
+        // span is a strict subset of a single line.
         let first = self.lines.line_col((range.start as u32).into());
         let last = self.lines.line_col((range.end as u32).into());
         let start = range.start - first.col as usize;
         let end = if last.col == 0 && !range.is_empty() {
             range.end
         } else {
+            // NOTE: We don't really expect this to fail, since this
+            // line range comes from the line index itself.
             self.lines
                 .line(last.line)
                 .expect("line containing the range end")
@@ -171,7 +178,7 @@ impl Document {
             ..comments.partition_point(|c| c.span.start() < end)]
     }
 
-    /// Whether an original byte offset falls inside a YAML comment.
+    /// Returns whether the given offset is within a comment's span.
     pub fn offset_inside_comment(&self, offset: usize) -> bool {
         let comments = self.stream().comments();
         let i = comments.partition_point(|c| c.span.end() <= offset);
