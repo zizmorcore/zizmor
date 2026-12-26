@@ -236,12 +236,15 @@ impl<'doc> Expansions<'doc> {
         expansions
     }
 
+    // Walks recursively an astral_yaml_serde::Value tree, expanding it into a Vec<Expansion<'doc>>
+    // according to the inner value of each node
     fn walk_path(
         value: &Value,
         path: String,
         base: SymbolicLocation<'doc>,
     ) -> Vec<Expansion<'doc>> {
         let scalar = match value {
+            // In the case of scalars, we just convert the value to a string
             Value::String(s) => s.clone(),
             Value::Bool(b) => b.to_string(),
             Value::Integer(i) => i.to_string(),
@@ -254,6 +257,7 @@ impl<'doc> Expansions<'doc> {
             }
             Value::Null => return vec![],
             Value::Tagged(tag) => return Self::walk_path(&tag.value, path, base),
+            // In the case of a sequence, we recursively create expansions for each item
             Value::Sequence(items) => {
                 return items
                     .iter()
@@ -263,6 +267,9 @@ impl<'doc> Expansions<'doc> {
                     })
                     .collect();
             }
+            // In the case of a mapping, we recursively create expansions for each
+            // value in the key/value set, using the key to form the expanded path using
+            // the dot notation
             Value::Mapping(entries) => {
                 return entries
                     .iter()
