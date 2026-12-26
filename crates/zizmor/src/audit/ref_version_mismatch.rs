@@ -71,7 +71,7 @@ impl RefVersionMismatch {
                 route: parent.route().with_key("uses"),
                 operation: Op::SetComment {
                     text: correct_tag.to_owned(),
-                    if_missing: MissingComment::Ignore,
+                    if_missing: MissingComment::Skip,
                 },
             }]),
         }

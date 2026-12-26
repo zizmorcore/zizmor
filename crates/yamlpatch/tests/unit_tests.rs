@@ -285,7 +285,7 @@ steps:
                 route: route!("steps", 0, "uses"),
                 operation: Op::SetComment {
                     text: "v2".into(),
-                    if_missing: MissingComment::Ignore,
+                    if_missing: MissingComment::Skip,
                 },
             },
             Patch {
@@ -314,7 +314,7 @@ fn replacing_a_missing_inline_comment_leaves_the_source_alone() -> Result<(), Er
         route!("uses"),
         Op::SetComment {
             text: "v2".into(),
-            if_missing: MissingComment::Ignore,
+            if_missing: MissingComment::Skip,
         },
     )?;
     assert_eq!(fixed, source);

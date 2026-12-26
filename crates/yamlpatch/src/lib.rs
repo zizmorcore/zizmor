@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use astral_yaml_serde::{
     EditableYaml, Value,
-    edit::{CommentPlacement, Cursor, NodeKind},
+    edit::{CommentPlacement, Cursor, MappingMut, NodeKind},
 };
 use thiserror::Error;
 use yamlpath::{Component, Document, Route};
@@ -52,10 +52,12 @@ pub enum Op<'doc> {
     RemoveField { mapping: &'doc str, key: &'doc str },
 }
 
-/// What to do when the selected node has no inline comment.
+/// What to do during an [`Op::SetComment`] when the selected node has no pre-existing comment.
 #[derive(Debug, Clone, Copy)]
 pub enum MissingComment {
-    Ignore,
+    /// Don't set a comment if one does not already exist.
+    Skip,
+    /// Add a new comment if one does not already exist.
     Insert,
 }
 
@@ -117,6 +119,21 @@ impl<'edit, 'doc> Target<'edit, 'doc> {
         Ok(())
     }
 
+    fn into_mapping(mut self) -> Result<MappingMut<'edit, 'doc>, Error> {
+        self.expand_alias()?;
+        Ok(self.cursor.into_mapping()?)
+    }
+
+    fn into_mapping_or_default(mut self) -> Result<MappingMut<'edit, 'doc>, Error> {
+        self.expand_alias()?;
+        if matches!(self.cursor.node()?.kind(), NodeKind::Scalar { .. })
+            && self.cursor.read::<Value>()? == Value::Null
+        {
+            self.cursor.set(Value::Mapping(Vec::new()))?;
+        }
+        Ok(self.cursor.into_mapping()?)
+    }
+
     fn apply(mut self, operation: &Op<'_>) -> Result<(), Error> {
         match operation {
             Op::RewriteString { from, to } => self.rewrite_string(from, to)?,
@@ -132,6 +149,9 @@ impl<'edit, 'doc> Target<'edit, 'doc> {
         Ok(())
     }
 
+    /// Rewrite part of a string field.
+    ///
+    /// See the semantics in [`Op::RewriteString`].
     fn rewrite_string(&mut self, from: &subfeature::Subfeature<'_>, to: &str) -> Result<(), Error> {
         let mut string = self.cursor.read::<String>()?;
         let Some(span) = from.locate_within(&string) else {
@@ -143,6 +163,9 @@ impl<'edit, 'doc> Target<'edit, 'doc> {
         Ok(())
     }
 
+    /// Set a comment.
+    ///
+    /// See the semantics in [`Op::SetComment`].
     fn set_comment(&mut self, text: &str, if_missing: MissingComment) -> Result<(), Error> {
         let mut inline_index = None;
         for (index, comment) in self.cursor.node()?.comments().iter().enumerate() {
@@ -164,28 +187,25 @@ impl<'edit, 'doc> Target<'edit, 'doc> {
                 self.cursor
                     .append_comment(&text, CommentPlacement::Inline)?;
             }
-            (None, MissingComment::Ignore) => {}
+            (None, MissingComment::Skip) => {}
         }
         Ok(())
     }
 
-    fn set_field(mut self, name: &str, key: &str, value: &Value) -> Result<(), Error> {
-        self.expand_alias()?;
-        let mut parent = self.cursor.into_mapping()?;
+    /// Set a field in a mapping.
+    ///
+    /// See the semantics in [`Op::SetField`].
+    fn set_field(self, name: &str, key: &str, value: &Value) -> Result<(), Error> {
+        let document = self.document;
+        let mut parent = self.into_mapping()?;
 
-        // Treat a missing key and a bare key like `with:` the same way.
-        let entry = parent.entry(name)?.or_insert(Value::Null)?;
-        let mut child = Target::new(entry, self.document)?;
-        child.expand_alias()?;
-        if matches!(child.cursor.node()?.kind(), NodeKind::Scalar { .. })
-            && child.cursor.read::<Value>()? == Value::Null
-        {
-            child.cursor.set(Value::Mapping(Vec::new()))?;
-        }
+        // Treat a missing key and a bare key like `cooldown:` the same way.
+        let entry = parent.entry(name)?.or_insert(Value::Mapping(Vec::new()))?;
+        let child = Target::new(entry, document)?;
+        let mut mapping = child.into_mapping_or_default()?;
 
-        let mut mapping = child.cursor.into_mapping()?;
         if let Some(existing) = mapping.get(key)? {
-            let mut field = Target::new(existing, self.document)?;
+            let mut field = Target::new(existing, document)?;
             field.cursor.set(value)?;
         } else {
             mapping.set(key, value)?;
@@ -193,13 +213,15 @@ impl<'edit, 'doc> Target<'edit, 'doc> {
         Ok(())
     }
 
-    fn remove_field(mut self, name: &str, key: &str) -> Result<(), Error> {
-        self.expand_alias()?;
-        let mut parent = self.cursor.into_mapping()?;
-        let mut child = Target::new(parent.field(name)?, self.document)?;
-        child.expand_alias()?;
+    /// Remove a field from a mapping.
+    ///
+    /// See the semantics in [`Op::RemoveField`].
+    fn remove_field(self, name: &str, key: &str) -> Result<(), Error> {
+        let document = self.document;
+        let mut parent = self.into_mapping()?;
+        let child = Target::new(parent.field(name)?, document)?;
+        let mut mapping = child.into_mapping()?;
 
-        let mut mapping = child.cursor.into_mapping()?;
         if !mapping.remove(key)? {
             return Err(Error::InvalidOperation(format!("no such key: {key}")));
         }

@@ -217,7 +217,7 @@ impl KnownVulnerableActions {
                             route: step.route().with_key("uses"),
                             operation: Op::SetComment {
                                 text: target_ref.name().to_owned(),
-                                if_missing: MissingComment::Ignore,
+                                if_missing: MissingComment::Skip,
                             },
                         },
                     ]),
