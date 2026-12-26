@@ -3536,6 +3536,8 @@ dependencies = [
 name = "yamlpath"
 version = "1.33.1"
 dependencies = [
+ "astral-yaml",
+ "astral-yaml-serde",
  "line-index",
  "self_cell",
  "serde",
@@ -3543,7 +3545,6 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-iter",
  "tree-sitter-yaml",
- "yaml_serde",
 ]
 
 [[package]]
