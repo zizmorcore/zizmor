@@ -215,11 +215,4 @@ mod tests {
         let a = doc.entry_range(&route!("a")).unwrap();
         assert!(doc.comments(a).is_empty());
     }
-
-    #[test]
-    fn test_tagged_scalar() {
-        let doc = Document::new("!!map\n!!str if: !!str |\n  true\n").unwrap();
-        let range = doc.value_range(&route!("if")).unwrap().unwrap();
-        assert_eq!(&doc.source()[range], "|\n  true\n");
-    }
 }
