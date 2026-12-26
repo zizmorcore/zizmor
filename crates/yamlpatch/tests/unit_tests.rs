@@ -1,6 +1,6 @@
 use astral_yaml_serde::Value;
 use subfeature::Subfeature;
-use yamlpatch::{Error, Op, Patch, apply_yaml_patches};
+use yamlpatch::{Error, MissingComment, Op, Patch, apply_yaml_patches};
 use yamlpath::{Document, Route, route};
 
 fn patch(source: &str, route: Route<'_>, operation: Op<'_>) -> Result<String, Error> {
@@ -24,12 +24,13 @@ fn rewrite_matches_the_decoded_string_after_the_offset() -> Result<(), Error> {
 
 #[test]
 fn added_mappings_inherit_block_or_flow_style() -> Result<(), Error> {
-    let add = Op::Add {
-        key: "strategy".into(),
-        value: astral_yaml_serde::from_str("{matrix: {version: [1, 2]}}")?,
+    let set = Op::SetField {
+        mapping: "strategy",
+        key: "matrix".into(),
+        value: astral_yaml_serde::from_str("{version: [1, 2]}")?,
     };
 
-    let block = patch("runs-on: linux", route!(), add.clone())?;
+    let block = patch("runs-on: linux", route!(), set.clone())?;
     insta::assert_snapshot!(block, @"
     runs-on: linux
     strategy:
@@ -39,25 +40,9 @@ fn added_mappings_inherit_block_or_flow_style() -> Result<(), Error> {
           - 2
     ");
 
-    let flow = patch("{runs-on: linux}", route!(), add)?;
+    let flow = patch("{runs-on: linux}", route!(), set)?;
     insta::assert_snapshot!(flow, @"{runs-on: linux, strategy: {matrix: {version: [1, 2]}}}");
     Ok(())
-}
-
-#[test]
-fn add_rejects_a_key_inserted_earlier_in_the_batch() {
-    let doc = Document::new("env: {}").expect("valid YAML fixture");
-    let add = Patch {
-        route: route!("env"),
-        operation: Op::Add {
-            key: "CI".into(),
-            value: Value::Bool(true),
-        },
-    };
-
-    let err = apply_yaml_patches(&doc, &[add.clone(), add])
-        .expect_err("adding the same key twice must fail");
-    assert_eq!(err.to_string(), "key 'CI' already exists");
 }
 
 #[test]
@@ -152,29 +137,37 @@ fn set_field_rejects_a_quoted_null() {
 }
 
 #[test]
-fn remove_rejects_the_root_and_missing_keys() {
-    let root = patch("env: {}", route!(), Op::Remove).expect_err("the root has no parent");
-    assert_eq!(root.to_string(), "cannot remove the document root");
-
-    let missing =
-        patch("env: {}", route!("env", "CI"), Op::Remove).expect_err("there is no CI entry");
+fn remove_field_rejects_a_missing_key() {
+    let missing = patch(
+        "env: {}",
+        route!(),
+        Op::RemoveField {
+            mapping: "env",
+            key: "CI",
+        },
+    )
+    .expect_err("there is no CI entry");
     assert_eq!(missing.to_string(), "no such key: CI");
 }
 
 #[test]
-fn remove_preserves_a_mapping_with_an_entry_added_by_an_earlier_patch() -> Result<(), Error> {
+fn remove_field_preserves_an_entry_added_by_an_earlier_patch() -> Result<(), Error> {
     let doc = Document::new("env:\n  REMOVE: true").expect("valid YAML fixture");
     let patches = [
         Patch {
-            route: route!("env"),
-            operation: Op::Add {
+            route: route!(),
+            operation: Op::SetField {
+                mapping: "env",
                 key: "KEEP".into(),
                 value: Value::Bool(true),
             },
         },
         Patch {
-            route: route!("env", "REMOVE"),
-            operation: Op::Remove,
+            route: route!(),
+            operation: Op::RemoveField {
+                mapping: "env",
+                key: "REMOVE",
+            },
         },
     ];
 
@@ -230,26 +223,27 @@ other: *inputs";
 }
 
 #[test]
-fn remove_distinguishes_an_alias_from_an_item_within_it() -> Result<(), Error> {
-    let doc = Document::new(
+fn remove_field_prunes_only_the_aliased_mapping_being_edited() -> Result<(), Error> {
+    let fixed = patch(
         "\
-versions: &versions [20, 22, 24]
-linux: *versions
-windows: *versions
-macos: *versions",
-    )
-    .expect("valid YAML fixture");
-    let patches = [route!("linux", 1), route!("windows")].map(|route| Patch {
-        route,
-        operation: Op::Remove,
-    });
-    let fixed = apply_yaml_patches(&doc, &patches)?;
+defaults: &defaults {CI: true}
+first:
+  env: *defaults
+  run: build
+second:
+  env: *defaults",
+        route!("first"),
+        Op::RemoveField {
+            mapping: "env",
+            key: "CI",
+        },
+    )?;
     insta::assert_snapshot!(fixed, @"
-    versions: &versions [20, 22, 24]
-    linux:
-      - 20
-      - 24
-    macos: *versions
+    defaults: &defaults {CI: true}
+    first:
+      run: build
+    second:
+      env: *defaults
     ");
     Ok(())
 }
@@ -289,11 +283,17 @@ steps:
         &[
             Patch {
                 route: route!("steps", 0, "uses"),
-                operation: Op::ReplaceComment { new: "# v2".into() },
+                operation: Op::SetComment {
+                    text: "v2".into(),
+                    if_missing: MissingComment::Ignore,
+                },
             },
             Patch {
                 route: route!("steps", 2, "uses"),
-                operation: Op::EmplaceComment { new: "# v3".into() },
+                operation: Op::SetComment {
+                    text: "v3".into(),
+                    if_missing: MissingComment::Insert,
+                },
             },
         ],
     )?;
@@ -312,7 +312,10 @@ fn replacing_a_missing_inline_comment_leaves_the_source_alone() -> Result<(), Er
     let fixed = patch(
         source,
         route!("uses"),
-        Op::ReplaceComment { new: "# v2".into() },
+        Op::SetComment {
+            text: "v2".into(),
+            if_missing: MissingComment::Ignore,
+        },
     )?;
     assert_eq!(fixed, source);
     Ok(())

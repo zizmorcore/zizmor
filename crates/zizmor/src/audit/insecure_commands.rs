@@ -27,10 +27,11 @@ impl InsecureCommands {
             key: location.key,
             disposition: FixDisposition::default(),
             edit: FixEdit::Yaml(vec![Patch {
-                route: location
-                    .route
-                    .with_keys(["env".into(), "ACTIONS_ALLOW_UNSECURE_COMMANDS".into()]),
-                operation: Op::Remove,
+                route: location.route,
+                operation: Op::RemoveField {
+                    mapping: "env",
+                    key: "ACTIONS_ALLOW_UNSECURE_COMMANDS",
+                },
             }]),
         }
     }

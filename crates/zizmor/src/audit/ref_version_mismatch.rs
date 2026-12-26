@@ -1,7 +1,7 @@
 use anyhow::anyhow;
 use github_actions_models::common::{RepositoryUses, Uses};
 use subfeature::Subfeature;
-use yamlpatch::{Op, Patch};
+use yamlpatch::{MissingComment, Op, Patch};
 
 use crate::{
     audit::{Audit, AuditError, AuditLoadError, AuditState, audit_meta},
@@ -69,8 +69,9 @@ impl RefVersionMismatch {
             disposition: Default::default(),
             edit: FixEdit::Yaml(vec![Patch {
                 route: parent.route().with_key("uses"),
-                operation: Op::ReplaceComment {
-                    new: format!("# {correct_tag}").into(),
+                operation: Op::SetComment {
+                    text: correct_tag.to_owned(),
+                    if_missing: MissingComment::Ignore,
                 },
             }]),
         }
@@ -87,8 +88,9 @@ impl RefVersionMismatch {
             disposition: Default::default(),
             edit: FixEdit::Yaml(vec![Patch {
                 route: parent.route().with_key("uses"),
-                operation: Op::EmplaceComment {
-                    new: format!("# {tag}").into(),
+                operation: Op::SetComment {
+                    text: tag.to_owned(),
+                    if_missing: MissingComment::Insert,
                 },
             }]),
         }

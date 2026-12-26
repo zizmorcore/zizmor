@@ -69,19 +69,24 @@ impl DependabotCooldown {
     }
 
     /// Creates a fix that adds default-days to an existing cooldown block
+    /// or adds a cooldown block with default-days.
     fn create_add_days_fix<'doc>(
         update: &dependabot::Update<'doc>,
         minimum_days: u64,
-        days_key: &'static str,
     ) -> Fix<'doc> {
         Fix {
-            title: "add default-days to cooldown".to_string(),
+            title: if update.cooldown.is_some() {
+                "add default-days to cooldown".to_string()
+            } else {
+                "add cooldown configuration".to_string()
+            },
             key: update.location().key,
             disposition: FixDisposition::Safe,
             edit: FixEdit::Yaml(vec![Patch {
-                route: update.location().route.with_keys(["cooldown".into()]),
-                operation: Op::Add {
-                    key: days_key.to_string(),
+                route: update.location().route,
+                operation: Op::SetField {
+                    mapping: "cooldown",
+                    key: "default-days".into(),
                     value: astral_yaml_serde::Value::Unsigned(minimum_days as u128),
                 },
             }]),
@@ -104,26 +109,6 @@ impl DependabotCooldown {
                     .route
                     .with_keys(["cooldown".into(), days_key.into()]),
                 operation: Op::Replace(astral_yaml_serde::Value::Unsigned(minimum_days as u128)),
-            }]),
-        }
-    }
-
-    /// Creates a fix that adds a cooldown block with default-days.
-    fn create_add_cooldown_fix<'doc>(
-        update: &dependabot::Update<'doc>,
-        minimum_days: u64,
-    ) -> Fix<'doc> {
-        Fix {
-            title: "add cooldown configuration".to_string(),
-            key: update.location().key,
-            disposition: FixDisposition::Safe,
-            edit: FixEdit::Yaml(vec![Patch {
-                route: update.location().route,
-                operation: Op::SetField {
-                    mapping: "cooldown",
-                    key: "default-days".into(),
-                    value: astral_yaml_serde::Value::Unsigned(minimum_days as u128),
-                },
             }]),
         }
     }
@@ -166,7 +151,7 @@ impl Audit for DependabotCooldown {
                         update.location_with_grip().primary().annotated(format!(
                             "insufficient implicit default-days (less than {minimum_days})"
                         )),
-                        Self::create_add_cooldown_fix(&update, minimum_days),
+                        Self::create_add_days_fix(&update, minimum_days),
                     )?);
                 }
 
@@ -273,7 +258,7 @@ impl Audit for DependabotCooldown {
                         .annotated(format!(
                             "insufficient implicit default-days (less than {minimum_days})"
                         )),
-                    Self::create_add_days_fix(&update, minimum_days, "default-days"),
+                    Self::create_add_days_fix(&update, minimum_days),
                 ),
             };
 

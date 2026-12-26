@@ -45,11 +45,9 @@ human review.
 `yamlpatch` supports the following patch operations:
 
 - **Replace**: Replace a value at a specific path
-- **Add**: Add new key-value pairs to mappings
-- **Remove**: Remove keys or elements
 - **SetField**: Set a field in a child mapping, creating the mapping if needed
-- **ReplaceComment**: Replace comments associated with features
-- **EmplaceComment**: Insert or update comments associated with features
+- **RemoveField**: Remove a field and delete the child mapping if it becomes empty
+- **SetComment**: Update an inline comment, optionally inserting it if missing
 - **RewriteString**: Rewrite portions of string values (useful for templating)
 
 Each operation preserves the document's formatting and structure (as best-effort).

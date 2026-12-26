@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use github_actions_models::common::Uses;
 use subfeature::Subfeature;
-use yamlpatch::{Op, Patch};
+use yamlpatch::{MissingComment, Op, Patch};
 
 use super::{Audit, AuditLoadError, AuditState, audit_meta};
 use crate::audit::AuditError;
@@ -82,14 +82,14 @@ impl UnpinnedUses {
                     "uses",
                     format!("pin {action}@{git_ref} to {commit}"),
                     format!("{action}@{commit}"),
-                    format!("# {longest_tag}"),
+                    longest_tag.into_owned(),
                 )
             }
             RepoRef::Url { .. } | RepoRef::Scp { .. } => (
                 "rev",
                 format!("pin {slug} to {commit}"),
                 commit.as_str().to_owned(),
-                format!("# frozen: {longest_tag}"),
+                format!("frozen: {longest_tag}"),
             ),
         };
         let location = parent.location().with_keys([field.into()]);
@@ -105,8 +105,9 @@ impl UnpinnedUses {
                 },
                 Patch {
                     route: location.route,
-                    operation: Op::EmplaceComment {
-                        new: comment.into(),
+                    operation: Op::SetComment {
+                        text: comment,
+                        if_missing: MissingComment::Insert,
                     },
                 },
             ]),

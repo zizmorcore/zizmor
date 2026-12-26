@@ -20,7 +20,7 @@ use crate::{
     models::{StepCommon, action::CompositeStep, repo_ref::RepoRef, workflow::Step},
     state::AuditState,
 };
-use yamlpatch::{Op, Patch};
+use yamlpatch::{MissingComment, Op, Patch};
 
 pub(crate) struct KnownVulnerableActions {
     gh_client: github::Client,
@@ -215,9 +215,9 @@ impl KnownVulnerableActions {
                         },
                         Patch {
                             route: step.route().with_key("uses"),
-                            operation: Op::ReplaceComment {
-                                new: format!("# {target_ref}", target_ref = target_ref.name())
-                                    .into(),
+                            operation: Op::SetComment {
+                                text: target_ref.name().to_owned(),
+                                if_missing: MissingComment::Ignore,
                             },
                         },
                     ]),
