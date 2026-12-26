@@ -1,4 +1,13 @@
-//! Source-preserving YAML routes and locations.
+//! Comment and format-preserving YAML path routes.
+//!
+//! This is **not** "XPath but for YAML". If you need a generic object
+//! route language that **doesn't** capture exact parse spans or comments,
+//! then you probably want an implementation of [JSONPath] or something
+//! like [jq].
+//!
+//! [JSONPath]: https://en.wikipedia.org/wiki/JSONPath
+//! [jq]: https://jqlang.github.io/jq/
+
 #![deny(missing_docs)]
 
 use serde::Serialize;

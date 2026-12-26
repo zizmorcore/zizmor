@@ -450,6 +450,8 @@ pub(crate) fn parse_fenced_expressions_from_routable<
 ) -> Vec<(ExtractedExpr<'doc>, Range<usize>)> {
     let doc = input.as_document();
 
+    // NOTE: expect here because a failure in feature extraction here indicates a
+    // significant internal error, not something the user can recover from.
     let range = doc
         .entry_range(&input.route())
         .expect("invalid expression route");

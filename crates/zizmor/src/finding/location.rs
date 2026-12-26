@@ -139,6 +139,10 @@ impl<'doc> SymbolicLocation<'doc> {
                 // If we have a subfeature, we have to extract its exact
                 // parent feature.
                 let range = document.value_range(&self.route)?.ok_or_else(|| {
+                    // This should never fail in practice, unless our
+                    // route is malformed or ends in a key-only feature
+                    // (e.g. `foo:`). The latter shouldn't really happen,
+                    // since there's no meaningful subfeature in that case.
                     anyhow::anyhow!("missing value for subfeature: {}", self.annotation)
                 })?;
                 let extracted = &document.source()[range.clone()];

@@ -98,7 +98,7 @@ impl fmt::Display for FixDisposition {
 /// Represents a suggested fix for a finding.
 ///
 /// A fix is associated with a specific input via its [`Fix::key`],
-/// and describes a change to that input.
+/// and contains an [`Edit`] to apply to the input.
 pub(crate) struct Fix<'doc> {
     /// A short title describing the fix.
     pub(crate) title: String,
@@ -110,6 +110,7 @@ pub(crate) struct Fix<'doc> {
 }
 
 pub(crate) enum Edit<'doc> {
+    /// One or more YAML patches to apply as part of this fix.
     Yaml(Vec<Patch<'doc>>),
     /// A source-level audit identified a fragment using original file offsets.
     RewriteSource {

@@ -33,6 +33,7 @@ testcase:
   nested-top-flow: [*outer, d]
 
 queries:
+  # Backstop test for #1551
   - query: [merge-before, 0, 0]
     mode: exact
     expected: "a"

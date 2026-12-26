@@ -68,6 +68,7 @@ impl UnsoundCondition {
                             .annotated("condition always evaluates to true"),
                     );
 
+                // The fix we apply below only works for trailing newlines.
                 if raw.trim_end_matches('\n') == expression {
                     finding_builder = finding_builder.fix(Fix {
                         title: "strip trailing newlines from the condition".into(),

@@ -1,4 +1,4 @@
-//! Deferred YAML fixes using the transactional editor in `astral-yaml-serde`.
+//! Comment and format-preserving YAML patch operations.
 
 use std::borrow::Cow;
 
@@ -9,6 +9,7 @@ use astral_yaml_serde::{
 use thiserror::Error;
 use yamlpath::{Component, Document, Route};
 
+/// Error types for YAML patch operations
 #[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]
@@ -17,7 +18,10 @@ pub enum Error {
     InvalidOperation(String),
 }
 
-/// A route and an operation to apply at that route.
+/// Represents a single YAML patch.
+///
+/// A patch operation consists of a route to the feature to patch
+/// and the operation to perform on that feature.
 #[derive(Debug, Clone)]
 pub struct Patch<'doc> {
     /// The route to the feature to patch.
@@ -29,12 +33,52 @@ pub struct Patch<'doc> {
 /// Represents a YAML patch operation.
 #[derive(Debug, Clone)]
 pub enum Op<'doc> {
-    /// Replace the first matching fragment in the decoded string at this route.
+    /// Rewrites a fragment of a feature at the given path.
+    ///
+    /// This can be used to perform graceful rewrites of string values,
+    /// regardless of their nested position or single/multi-line nature.
+    ///
+    /// For example, the following:
+    ///
+    /// ```yaml
+    /// run: |
+    ///   echo "foo: ${{ foo }}"
+    /// ```
+    ///
+    /// can be rewritten to:
+    ///
+    /// ```yaml
+    /// run: |
+    ///   echo "foo: ${FOO}"
+    /// ```
+    ///
+    /// via a `RewriteString` with:
+    ///
+    /// ```text
+    /// route: "/run",
+    /// from: "${{ foo }}",
+    /// to: "${FOO}",
+    /// ```
+    ///
+    /// This operation performs exactly one rewrite at a time, meaning
+    /// that the first match of `from` in the decoded string will be replaced.
+    ///
+    /// This can be made more precise by passing a `after` index,
+    /// which specifies that the rewrite should only occur on
+    /// the first match of `from` that occurs after the given byte index.
     RewriteString {
         from: subfeature::Subfeature<'doc>,
         to: Cow<'doc, str>,
     },
-    /// Update the inline comment on the selected node.
+    /// Set a comment at the given path.
+    ///
+    /// This operation replaces the entire comment associated with the feature
+    /// at the given path with the new comment.
+    ///
+    /// The entire comment is replaced at once, and only one matching
+    /// comment is permitted. Features that don't have an associated comment
+    /// are handled according to `if_missing`, while features with multiple
+    /// inline comments will be rejected.
     SetComment {
         /// Comment text without the leading `# `.
         text: String,
@@ -61,7 +105,16 @@ pub enum MissingComment {
     Insert,
 }
 
-/// Apply the edits in a single transaction and return the rendered YAML.
+/// Apply a sequence of YAML patch operations to a YAML document.
+/// Returns the rendered YAML with the patches applied.
+///
+/// Returns an error if the given YAML input is not valid, if a patch
+/// operation fails, or if the resulting YAML is malformed.
+///
+/// Each patch is applied in the order given. The [`Patch`] APIs are
+/// designed to operate symbolically without absolute byte positions,
+/// so operations should not invalidate each other unless they actually
+/// conflict in terms of proposed changes.
 pub fn apply_yaml_patches(document: &Document, patches: &[Patch<'_>]) -> Result<String, Error> {
     let mut yaml = EditableYaml::parse_with_options(document.source(), Document::parse_options())?;
 
