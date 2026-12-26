@@ -2,13 +2,13 @@ use std::borrow::Cow;
 
 use github_actions_models::common::Uses;
 use subfeature::Subfeature;
-use yamlpatch::{Op, Patch};
+use yamlpatch::{MissingComment, Op, Patch};
 
 use super::{Audit, AuditLoadError, AuditState, audit_meta};
 use crate::audit::AuditError;
 use crate::config::{Config, UsesPolicy};
 use crate::finding::location::Locatable;
-use crate::finding::{Confidence, Finding, Fix, Severity};
+use crate::finding::{Confidence, Edit, Finding, Fix, Severity};
 use crate::git;
 use crate::models::pre_commit;
 use crate::models::repo_ref::RepoRef;
@@ -82,14 +82,14 @@ impl UnpinnedUses {
                     "uses",
                     format!("pin {action}@{git_ref} to {commit}"),
                     format!("{action}@{commit}"),
-                    format!("# {longest_tag}"),
+                    longest_tag.into_owned(),
                 )
             }
             RepoRef::Url { .. } | RepoRef::Scp { .. } => (
                 "rev",
                 format!("pin {slug} to {commit}"),
                 commit.as_str().to_owned(),
-                format!("# frozen: {longest_tag}"),
+                format!("frozen: {longest_tag}"),
             ),
         };
         let location = parent.location().with_keys([field.into()]);
@@ -98,18 +98,19 @@ impl UnpinnedUses {
             title,
             key: location.key,
             disposition: Default::default(),
-            patches: vec![
+            edit: Edit::Yaml(vec![
                 Patch {
                     route: location.route.clone(),
-                    operation: Op::Replace(replacement.into()),
+                    operation: Op::Replace(astral_yaml_serde::Value::String(replacement)),
                 },
                 Patch {
                     route: location.route,
-                    operation: Op::EmplaceComment {
-                        new: comment.into(),
+                    operation: Op::SetComment {
+                        text: comment,
+                        if_missing: MissingComment::Insert,
                     },
                 },
-            ],
+            ]),
         })
     }
 

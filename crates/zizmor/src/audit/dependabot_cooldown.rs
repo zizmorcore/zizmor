@@ -1,7 +1,7 @@
 use crate::{
     audit::{Audit, AuditError, audit_meta},
     finding::{
-        Confidence, Finding, Fix, FixDisposition, Severity,
+        Confidence, Edit, Finding, Fix, FixDisposition, Severity,
         location::{Locatable as _, SymbolicLocation},
     },
     models::dependabot::{self, Dependabot},
@@ -69,22 +69,27 @@ impl DependabotCooldown {
     }
 
     /// Creates a fix that adds default-days to an existing cooldown block
+    /// or adds a cooldown block with default-days.
     fn create_add_days_fix<'doc>(
         update: &dependabot::Update<'doc>,
         minimum_days: u64,
-        days_key: &'static str,
     ) -> Fix<'doc> {
         Fix {
-            title: "add default-days to cooldown".to_string(),
+            title: if update.cooldown.is_some() {
+                "add default-days to cooldown".to_string()
+            } else {
+                "add cooldown configuration".to_string()
+            },
             key: update.location().key,
             disposition: FixDisposition::Safe,
-            patches: vec![Patch {
-                route: update.location().route.with_keys(["cooldown".into()]),
-                operation: Op::Add {
-                    key: days_key.to_string(),
-                    value: yaml_serde::Value::Number(minimum_days.into()),
+            edit: Edit::Yaml(vec![Patch {
+                route: update.location().route,
+                operation: Op::SetField {
+                    mapping: "cooldown",
+                    key: "default-days".into(),
+                    value: astral_yaml_serde::Value::Unsigned(minimum_days as u128),
                 },
-            }],
+            }]),
         }
     }
 
@@ -98,39 +103,13 @@ impl DependabotCooldown {
             title: format!("increase default-days to {minimum_days}"),
             key: update.location().key,
             disposition: FixDisposition::Safe,
-            patches: vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: update
                     .location()
                     .route
                     .with_keys(["cooldown".into(), days_key.into()]),
-                operation: Op::Replace(yaml_serde::Value::Number(minimum_days.into())),
-            }],
-        }
-    }
-
-    /// Creates a fix that adds a cooldown block with default-days.
-    fn create_add_cooldown_fix<'doc>(
-        update: &dependabot::Update<'doc>,
-        minimum_days: u64,
-    ) -> Fix<'doc> {
-        Fix {
-            title: "add cooldown configuration".to_string(),
-            key: update.location().key,
-            disposition: FixDisposition::Safe,
-            patches: vec![Patch {
-                route: update.location().route,
-                operation: Op::Add {
-                    key: "cooldown".to_string(),
-                    value: yaml_serde::Value::Mapping({
-                        let mut map = yaml_serde::Mapping::new();
-                        map.insert(
-                            yaml_serde::Value::String("default-days".to_string()),
-                            yaml_serde::Value::Number(minimum_days.into()),
-                        );
-                        map
-                    }),
-                },
-            }],
+                operation: Op::Replace(astral_yaml_serde::Value::Unsigned(minimum_days as u128)),
+            }]),
         }
     }
 }
@@ -172,7 +151,7 @@ impl Audit for DependabotCooldown {
                         update.location_with_grip().primary().annotated(format!(
                             "insufficient implicit default-days (less than {minimum_days})"
                         )),
-                        Self::create_add_cooldown_fix(&update, minimum_days),
+                        Self::create_add_days_fix(&update, minimum_days),
                     )?);
                 }
 
@@ -279,7 +258,7 @@ impl Audit for DependabotCooldown {
                         .annotated(format!(
                             "insufficient implicit default-days (less than {minimum_days})"
                         )),
-                    Self::create_add_days_fix(&update, minimum_days, "default-days"),
+                    Self::create_add_days_fix(&update, minimum_days),
                 ),
             };
 

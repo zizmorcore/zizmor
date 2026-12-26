@@ -39,9 +39,8 @@ pub(crate) struct PreCommitConfig {
 
 impl PreCommitConfig {
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
-        let inner = Self::validate(&contents)?;
-
-        let document = yamlpath::Document::new(&contents)?;
+        let document = yamlpath::Document::new(contents)?;
+        let inner = Self::validate(document.stream())?;
 
         let link = match key {
             InputKey::Local(_) | InputKey::Stdin(_) => None,
@@ -188,9 +187,8 @@ pub(crate) struct PreCommitHooks {
 
 impl PreCommitHooks {
     pub(crate) fn from_string(contents: String, key: InputKey) -> Result<Self, CollectionError> {
-        let inner = Self::validate(&contents)?;
-
-        let document = yamlpath::Document::new(&contents)?;
+        let document = yamlpath::Document::new(contents)?;
+        let inner = Self::validate(document.stream())?;
 
         let link = match key {
             InputKey::Local(_) | InputKey::Stdin(_) => None,

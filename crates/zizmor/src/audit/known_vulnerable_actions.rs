@@ -14,13 +14,13 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     config::Config,
-    finding::{Confidence, Finding, Fix, Severity, location::Routable as _},
+    finding::{Confidence, Edit, Finding, Fix, Severity, location::Routable as _},
     git::{self, types::Rev},
     github,
     models::{StepCommon, action::CompositeStep, repo_ref::RepoRef, workflow::Step},
     state::AuditState,
 };
-use yamlpatch::{Op, Patch};
+use yamlpatch::{MissingComment, Op, Patch};
 
 pub(crate) struct KnownVulnerableActions {
     gh_client: github::Client,
@@ -206,19 +206,21 @@ impl KnownVulnerableActions {
                     ),
                     key: step.location().key,
                     disposition: Default::default(),
-                    patches: vec![
+                    edit: Edit::Yaml(vec![
                         Patch {
                             route: step.route().with_key("uses"),
-                            operation: Op::Replace(new_uses_value.into()),
+                            operation: Op::Replace(astral_yaml_serde::Value::String(
+                                new_uses_value,
+                            )),
                         },
                         Patch {
                             route: step.route().with_key("uses"),
-                            operation: Op::ReplaceComment {
-                                new: format!("# {target_ref}", target_ref = target_ref.name())
-                                    .into(),
+                            operation: Op::SetComment {
+                                text: target_ref.name().to_owned(),
+                                if_missing: MissingComment::Skip,
                             },
                         },
-                    ],
+                    ]),
                 })
             }
             // If `uses` is pinned to a symbolic ref, we only need to perform
@@ -229,10 +231,10 @@ impl KnownVulnerableActions {
                     title: format!("upgrade {uses_slug} to {preferred_version}"),
                     key: step.location().key,
                     disposition: Default::default(),
-                    patches: vec![Patch {
+                    edit: Edit::Yaml(vec![Patch {
                         route: step.route().with_key("uses"),
-                        operation: Op::Replace(new_uses_value.into()),
-                    }],
+                        operation: Op::Replace(astral_yaml_serde::Value::String(new_uses_value)),
+                    }]),
                 })
             }
         }
