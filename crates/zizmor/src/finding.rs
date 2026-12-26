@@ -106,10 +106,10 @@ pub(crate) struct Fix<'doc> {
     pub(crate) key: &'doc InputKey,
     /// The fix's disposition.
     pub(crate) disposition: FixDisposition,
-    pub(crate) edit: FixEdit<'doc>,
+    pub(crate) edit: Edit<'doc>,
 }
 
-pub(crate) enum FixEdit<'doc> {
+pub(crate) enum Edit<'doc> {
     Yaml(Vec<Patch<'doc>>),
     /// A source-level audit identified a fragment using original file offsets.
     RewriteSource {
@@ -125,11 +125,11 @@ impl Fix<'_> {
         document: &yamlpath::Document,
     ) -> anyhow::Result<yamlpath::Document> {
         match &self.edit {
-            FixEdit::Yaml(patches) => {
+            Edit::Yaml(patches) => {
                 let source = yamlpatch::apply_yaml_patches(document, patches)?;
                 Ok(yamlpath::Document::new(source)?)
             }
-            FixEdit::RewriteSource { from, to } => {
+            Edit::RewriteSource { from, to } => {
                 let mut source = document.source().to_owned();
                 let span = from
                     .locate_within(&source)

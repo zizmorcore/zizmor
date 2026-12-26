@@ -6,7 +6,7 @@ use crate::{
     Confidence, Severity,
     audit::AuditError,
     finding::{
-        Finding, Fix, FixDisposition, FixEdit, Persona,
+        Edit, Finding, Fix, FixDisposition, Persona,
         location::{Feature, Location, Routable as _},
     },
     models::{StepCommon, action::CompositeStep, workflow::Step},
@@ -105,7 +105,7 @@ impl Obfuscation {
             title: "normalize uses path".into(),
             key: step.location().key,
             disposition: FixDisposition::Safe,
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: step.route().with_key("uses"),
                 operation: Op::Replace(astral_yaml_serde::Value::String(normalized_uses)),
             }]),
@@ -149,7 +149,7 @@ impl Obfuscation {
             title: "replace with evaluated constant".into(),
             key: input.location().key,
             disposition: FixDisposition::Safe,
-            edit: FixEdit::RewriteSource {
+            edit: Edit::RewriteSource {
                 from: Subfeature::new(after, raw),
                 to: replacement,
             },

@@ -9,7 +9,7 @@ use itertools::Itertools as _;
 use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
-    finding::{Confidence, Finding, Fix, FixEdit, Persona, Severity, location::Routable as _},
+    finding::{Confidence, Edit, Finding, Fix, Persona, Severity, location::Routable as _},
     git::{Client, ClientError, types::Rev},
     models::{StepBodyCommon, StepCommon, repo_ref::RepoRef, version::Version},
     state::AuditState,
@@ -238,7 +238,7 @@ impl Artipacked {
             title: "set persist-credentials: false".to_string(),
             key: step.location().key,
             disposition: Default::default(),
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: step.route(),
                 operation: Op::SetField {
                     mapping: "with",

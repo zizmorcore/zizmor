@@ -11,7 +11,7 @@ use github_actions_models::workflow::event::{BranchFilters, OptionalBody};
 
 use crate::audit::{Audit, AuditError, audit_meta};
 use crate::finding::location::{Locatable as _, Routable as _};
-use crate::finding::{Confidence, Finding, Fix, FixDisposition, FixEdit, Persona, Severity};
+use crate::finding::{Confidence, Edit, Finding, Fix, FixDisposition, Persona, Severity};
 use crate::models::coordinate::{
     ActionCoordinate, ControlExpr, ControlFieldType, ControlOrigin, Toggle, Usage, VersionBound,
 };
@@ -531,7 +531,7 @@ impl CachePoisoning {
             title: "set `cache-mode: none` to disable dangerous cache writes".into(),
             key: &job.parent().key,
             disposition: FixDisposition::Safe,
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: cache_mode_location.route.clone(),
                 operation: Op::Replace(astral_yaml_serde::Value::String("none".into())),
             }]),
@@ -632,7 +632,7 @@ impl CachePoisoning {
             title: format!("Set {field_name}: {field_value} to disable caching"),
             key: step.location().key,
             disposition: FixDisposition::default(),
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: step.route(),
                 operation: Op::SetField {
                     mapping: "with",

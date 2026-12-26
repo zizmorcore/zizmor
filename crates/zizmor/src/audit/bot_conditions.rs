@@ -12,7 +12,7 @@ use super::{Audit, AuditLoadError, AuditState, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{
-        Confidence, Fix, FixDisposition, FixEdit, Severity,
+        Confidence, Edit, Fix, FixDisposition, Severity,
         location::{Locatable as _, SymbolicLocation},
     },
     models::workflow::{JobCommon as _, Workflow},
@@ -356,7 +356,7 @@ impl BotConditions {
             title: "replace spoofable actor context".into(),
             key: &workflow.key,
             disposition: FixDisposition::Safe,
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: if_route,
                 operation: Op::RewriteString {
                     from: subfeature::Subfeature::new(0, spoofable_context_raw),

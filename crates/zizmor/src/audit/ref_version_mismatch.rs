@@ -6,7 +6,7 @@ use yamlpatch::{MissingComment, Op, Patch};
 use crate::{
     audit::{Audit, AuditError, AuditLoadError, AuditState, audit_meta},
     finding::{
-        Confidence, Finding, Fix, FixEdit, Persona, Severity,
+        Confidence, Edit, Finding, Fix, Persona, Severity,
         location::{Comment, Feature, Locatable, Location, Routable as _},
     },
     git,
@@ -67,7 +67,7 @@ impl RefVersionMismatch {
             title: format!("update version comment to match pinned hash: {correct_tag}"),
             key: parent.location().key,
             disposition: Default::default(),
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: parent.route().with_key("uses"),
                 operation: Op::SetComment {
                     text: correct_tag.to_owned(),
@@ -86,7 +86,7 @@ impl RefVersionMismatch {
             title: format!("add version comment: {tag}"),
             key: parent.location().key,
             disposition: Default::default(),
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: parent.route().with_key("uses"),
                 operation: Op::SetComment {
                     text: tag.to_owned(),

@@ -2,7 +2,7 @@ use github_actions_models::dependabot::v2::AllowDeny;
 
 use crate::{
     audit::{Audit, AuditError, audit_meta},
-    finding::{Fix, FixDisposition, FixEdit, location::Locatable as _},
+    finding::{Edit, Fix, FixDisposition, location::Locatable as _},
 };
 use yamlpatch::{Op, Patch};
 
@@ -15,7 +15,7 @@ impl DependabotExecution {
             title: "set insecure-external-code-execution to deny".to_string(),
             key: update.location().key,
             disposition: FixDisposition::Unsafe,
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: update
                     .location()
                     .route

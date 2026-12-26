@@ -1,7 +1,7 @@
 use crate::{
     audit::{Audit, AuditError, audit_meta},
     finding::{
-        Confidence, Finding, Fix, FixDisposition, FixEdit, Severity,
+        Confidence, Edit, Finding, Fix, FixDisposition, Severity,
         location::{Locatable as _, SymbolicLocation},
     },
     models::dependabot::{self, Dependabot},
@@ -82,7 +82,7 @@ impl DependabotCooldown {
             },
             key: update.location().key,
             disposition: FixDisposition::Safe,
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: update.location().route,
                 operation: Op::SetField {
                     mapping: "cooldown",
@@ -103,7 +103,7 @@ impl DependabotCooldown {
             title: format!("increase default-days to {minimum_days}"),
             key: update.location().key,
             disposition: FixDisposition::Safe,
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: update
                     .location()
                     .route

@@ -26,7 +26,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     finding::{
-        Confidence, Finding, Fix, FixEdit, Persona, Severity,
+        Confidence, Edit, Finding, Fix, Persona, Severity,
         location::{Routable as _, SymbolicLocation},
     },
     models::{
@@ -349,7 +349,7 @@ impl TemplateInjection {
             title: "replace expression with environment variable".into(),
             key: step.location().key,
             disposition: Default::default(),
-            edit: FixEdit::Yaml(patches),
+            edit: Edit::Yaml(patches),
         })
     }
 

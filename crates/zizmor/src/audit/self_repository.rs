@@ -5,7 +5,7 @@ use yamlpatch::{Op, Patch};
 use crate::{
     audit::{Audit, AuditError, AuditLoadError, audit_meta},
     finding::{
-        Confidence, Finding, Fix, FixDisposition, FixEdit, Severity,
+        Confidence, Edit, Finding, Fix, FixDisposition, Severity,
         location::{Locatable, Routable as _},
     },
     models::{
@@ -55,7 +55,7 @@ impl SelfRepository {
                         // old relative syntax to invoke actions/workflows
                         // within it.
                         disposition: FixDisposition::Unsafe,
-                        edit: FixEdit::Yaml(vec![Patch {
+                        edit: Edit::Yaml(vec![Patch {
                             route: parent.route().with_key("uses"),
                             operation: Op::RewriteString {
                                 from: Subfeature::new(0, uses.raw()),

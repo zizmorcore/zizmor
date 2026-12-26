@@ -14,7 +14,7 @@ use super::{Audit, AuditLoadError, audit_meta};
 use crate::{
     audit::AuditError,
     config::Config,
-    finding::{Confidence, Finding, Fix, FixEdit, Severity, location::Routable as _},
+    finding::{Confidence, Edit, Finding, Fix, Severity, location::Routable as _},
     git::{self, types::Rev},
     github,
     models::{StepCommon, action::CompositeStep, repo_ref::RepoRef, workflow::Step},
@@ -206,7 +206,7 @@ impl KnownVulnerableActions {
                     ),
                     key: step.location().key,
                     disposition: Default::default(),
-                    edit: FixEdit::Yaml(vec![
+                    edit: Edit::Yaml(vec![
                         Patch {
                             route: step.route().with_key("uses"),
                             operation: Op::Replace(astral_yaml_serde::Value::String(
@@ -231,7 +231,7 @@ impl KnownVulnerableActions {
                     title: format!("upgrade {uses_slug} to {preferred_version}"),
                     key: step.location().key,
                     disposition: Default::default(),
-                    edit: FixEdit::Yaml(vec![Patch {
+                    edit: Edit::Yaml(vec![Patch {
                         route: step.route().with_key("uses"),
                         operation: Op::Replace(astral_yaml_serde::Value::String(new_uses_value)),
                     }]),

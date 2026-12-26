@@ -3,7 +3,7 @@ use github_actions_models::common;
 use crate::{
     audit::{Audit, AuditError, audit_meta},
     finding::{
-        Confidence, Fix, FixDisposition, FixEdit, Severity,
+        Confidence, Edit, Fix, FixDisposition, Severity,
         location::{Locatable as _, SymbolicLocation},
     },
     models::AsDocument,
@@ -73,7 +73,7 @@ impl UnsoundCondition {
                         title: "strip trailing newlines from the condition".into(),
                         key: loc.key,
                         disposition: FixDisposition::Safe,
-                        edit: FixEdit::Yaml(vec![Patch {
+                        edit: Edit::Yaml(vec![Patch {
                             route: loc.route.with_key("if"),
                             operation: Op::Replace(astral_yaml_serde::Value::String(
                                 expression.into(),

@@ -10,8 +10,7 @@ use super::{AuditLoadError, Job, audit_meta};
 use crate::audit::{Audit, AuditError};
 use crate::finding::location::Locatable as _;
 use crate::finding::{
-    Confidence, Finding, Fix, FixDisposition, FixEdit, Persona, Severity,
-    location::SymbolicLocation,
+    Confidence, Edit, Finding, Fix, FixDisposition, Persona, Severity, location::SymbolicLocation,
 };
 use crate::models::workflow::StepInner;
 use crate::models::{AsDocument, workflow::Steps, workflow::Workflow};
@@ -26,7 +25,7 @@ impl InsecureCommands {
             title: "remove ACTIONS_ALLOW_UNSECURE_COMMANDS environment variable".into(),
             key: location.key,
             disposition: FixDisposition::default(),
-            edit: FixEdit::Yaml(vec![Patch {
+            edit: Edit::Yaml(vec![Patch {
                 route: location.route,
                 operation: Op::RemoveField {
                     mapping: "env",
