@@ -41,6 +41,7 @@
 [self-hosted-runner]: ./audits.md#self-hosted-runner
 [dangerous-checkout]: ./audits.md#dangerous-checkout
 [weak-keygen]: ./audits.md#weak-keygen
+[hardcoded-container-credentials]: ./audits.md#hardcoded-container-credentials
 
 
 <!-- glossary -->
