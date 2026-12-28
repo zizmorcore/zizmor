@@ -93,6 +93,15 @@
         - altair-graphql/altair@4aa5679f89528c183321a07e387567c13be29f26
 
 
+-   ![](https://github.com/anaconda.png?size=40){ width="40" loading=lazy align=left } anaconda
+
+    ---
+
+    ??? example "Examples"
+        - anaconda/anaconda-project#446
+        - anaconda/nb_conda_kernels#305
+
+
 -   ![](https://github.com/anchore.png?size=40){ width="40" loading=lazy align=left } anchore
 
     ---
@@ -290,6 +299,15 @@
         - autotag-dev/autotag#142
 
 
+-   ![](https://github.com/aws.png?size=40){ width="40" loading=lazy align=left } aws
+
+    ---
+
+    ??? example "Examples"
+        - aws/aws-sdk-ruby#3531
+        - aws/secrets-store-csi-driver-provider-aws#692
+
+
 -   ![](https://github.com/axios.png?size=40){ width="40" loading=lazy align=left } axios
 
     ---
@@ -410,6 +428,14 @@
     ??? example "Examples"
         - bitcoindevkit/bdk#1778
         - bitcoindevkit/bdk#1813
+
+
+-   ![](https://github.com/bithost-gmbh.png?size=40){ width="40" loading=lazy align=left } bithost-gmbh
+
+    ---
+
+    ??? example "Examples"
+        - bithost-gmbh/ngx-mat-select-search#673
 
 
 -   ![](https://github.com/bitwalker.png?size=40){ width="40" loading=lazy align=left } bitwalker
@@ -658,6 +684,14 @@
         - coder/coder#19459
 
 
+-   ![](https://github.com/coipond.png?size=40){ width="40" loading=lazy align=left } coipond
+
+    ---
+
+    ??? example "Examples"
+        - coipond/coi#1366
+
+
 -   ![](https://github.com/composer.png?size=40){ width="40" loading=lazy align=left } composer
 
     ---
@@ -732,6 +766,14 @@
 
     ??? example "Examples"
         - crate-ci/cargo-release#956
+
+
+-   ![](https://github.com/crmne.png?size=40){ width="40" loading=lazy align=left } crmne
+
+    ---
+
+    ??? example "Examples"
+        - crmne/ruby_llm#2110
 
 
 -   ![](https://github.com/crossterm-rs.png?size=40){ width="40" loading=lazy align=left } crossterm-rs
@@ -822,6 +864,14 @@
         - Dash-Industry-Forum/dash.js#5100
 
 
+-   ![](https://github.com/datacontract.png?size=40){ width="40" loading=lazy align=left } datacontract
+
+    ---
+
+    ??? example "Examples"
+        - datacontract/datacontract-cli#1959
+
+
 -   ![](https://github.com/DataDog.png?size=40){ width="40" loading=lazy align=left } DataDog
 
     ---
@@ -873,6 +923,14 @@
 
     ??? example "Examples"
         - DependencyTrack/dependency-track#7008
+
+
+-   ![](https://github.com/deshaw.png?size=40){ width="40" loading=lazy align=left } deshaw
+
+    ---
+
+    ??? example "Examples"
+        - deshaw/pyflyby#660
 
 
 -   ![](https://github.com/developmentseed.png?size=40){ width="40" loading=lazy align=left } developmentseed
@@ -1048,6 +1106,14 @@
 
     ??? example "Examples"
         - elixir-lang/elixir#15114
+
+
+-   ![](https://github.com/elixir-mint.png?size=40){ width="40" loading=lazy align=left } elixir-mint
+
+    ---
+
+    ??? example "Examples"
+        - elixir-mint/mint#572
 
 
 -   ![](https://github.com/emberjs.png?size=40){ width="40" loading=lazy align=left } emberjs
@@ -1526,6 +1592,18 @@
         - hanami/hanami@4c206392546c1bbaea29782df60fed7769071e84
 
 
+-   ![](https://github.com/hashicorp.png?size=40){ width="40" loading=lazy align=left } hashicorp
+
+    ---
+
+    ??? example "Examples"
+        - hashicorp/terraform-provider-external#523
+        - hashicorp/terraform-provider-http#662
+        - hashicorp/terraform-provider-null#537
+        - hashicorp/terraform-provider-random#833
+        - hashicorp/terraform-provider-tls#843
+
+
 -   ![](https://github.com/hellux.png?size=40){ width="40" loading=lazy align=left } hellux
 
     ---
@@ -1583,6 +1661,14 @@
         - Homebrew/homebrew-core#195961
         - Homebrew/homebrew-core#201306
         - Homebrew/homebrew-portable-ruby#255
+
+
+-   ![](https://github.com/homer-dashboard.png?size=40){ width="40" loading=lazy align=left } homer-dashboard
+
+    ---
+
+    ??? example "Examples"
+        - homer-dashboard/homer#1134
 
 
 -   ![](https://github.com/hplush.png?size=40){ width="40" loading=lazy align=left } hplush
@@ -1800,6 +1886,14 @@
         - jedisct1/dsvpn@5383fd9ae714d3c6856023714a27db811ab78e6e
 
 
+-   ![](https://github.com/jestjs.png?size=40){ width="40" loading=lazy align=left } jestjs
+
+    ---
+
+    ??? example "Examples"
+        - jestjs/jest#16692
+
+
 -   ![](https://github.com/jj-vcs.png?size=40){ width="40" loading=lazy align=left } jj-vcs
 
     ---
@@ -1839,6 +1933,14 @@
     ??? example "Examples"
         - junit-team/junit-framework#4838
         - junit-team/junit-framework#4840
+
+
+-   ![](https://github.com/jupyter-server.png?size=40){ width="40" loading=lazy align=left } jupyter-server
+
+    ---
+
+    ??? example "Examples"
+        - jupyter-server/jupyter_server#1766
 
 
 -   ![](https://github.com/jupyterhub.png?size=40){ width="40" loading=lazy align=left } jupyterhub
@@ -1887,6 +1989,16 @@
 
     ??? example "Examples"
         - kanidm/kanidm#3430
+
+
+-   ![](https://github.com/karafka.png?size=40){ width="40" loading=lazy align=left } karafka
+
+    ---
+
+    ??? example "Examples"
+        - karafka/karafka#3710
+        - karafka/rdkafka-ruby#1169
+        - karafka/waterdrop#1077
 
 
 -   ![](https://github.com/kata-containers.png?size=40){ width="40" loading=lazy align=left } kata-containers
@@ -2014,6 +2126,14 @@
     ??? example "Examples"
         - lissy93/dashy#2140
         - lissy93/web-check#351
+
+
+-   ![](https://github.com/litestar-org.png?size=40){ width="40" loading=lazy align=left } litestar-org
+
+    ---
+
+    ??? example "Examples"
+        - litestar-org/litestar#4490
 
 
 -   ![](https://github.com/llvm.png?size=40){ width="40" loading=lazy align=left } llvm
@@ -2180,6 +2300,14 @@
         - meltano/meltano#9972
 
 
+-   ![](https://github.com/mesa.png?size=40){ width="40" loading=lazy align=left } mesa
+
+    ---
+
+    ??? example "Examples"
+        - mesa/mesa#4413
+
+
 -   ![](https://github.com/meta-pytorch.png?size=40){ width="40" loading=lazy align=left } meta-pytorch
 
     ---
@@ -2340,6 +2468,7 @@
 
     ??? example "Examples"
         - mozilla/addons#15751
+        - mozilla/dump_syms#785
         - mozilla/fx-private-relay#6364
         - mozilla/fxa#18628
         - mozilla/neqo#2413
@@ -2461,6 +2590,14 @@
         - nextest-rs/nextest#3196
 
 
+-   ![](https://github.com/nicoulaj.png?size=40){ width="40" loading=lazy align=left } nicoulaj
+
+    ---
+
+    ??? example "Examples"
+        - nicoulaj/rainbow@e1aef0f3f7e7b828d89b3e5a339dcc8728f48532
+
+
 -   ![](https://github.com/NixOS.png?size=40){ width="40" loading=lazy align=left } NixOS
 
     ---
@@ -2477,6 +2614,14 @@
     ??? example "Examples"
         - NLnetLabs/nsd#413
         - NLnetLabs/unbound#1204
+
+
+-   ![](https://github.com/norwoodj.png?size=40){ width="40" loading=lazy align=left } norwoodj
+
+    ---
+
+    ??? example "Examples"
+        - norwoodj/helm-docs#407
 
 
 -   ![](https://github.com/notify-rs.png?size=40){ width="40" loading=lazy align=left } notify-rs
@@ -2662,6 +2807,14 @@
         - orion-rs/orion#490
 
 
+-   ![](https://github.com/osquery.png?size=40){ width="40" loading=lazy align=left } osquery
+
+    ---
+
+    ??? example "Examples"
+        - osquery/osquery#9421
+
+
 -   ![](https://github.com/ossf.png?size=40){ width="40" loading=lazy align=left } ossf
 
     ---
@@ -2719,6 +2872,14 @@
 
     ??? example "Examples"
         - oxigraph/oxigraph#1728
+
+
+-   ![](https://github.com/pa11y.png?size=40){ width="40" loading=lazy align=left } pa11y
+
+    ---
+
+    ??? example "Examples"
+        - pa11y/pa11y#874
 
 
 -   ![](https://github.com/pablosnt.png?size=40){ width="40" loading=lazy align=left } pablosnt
@@ -2802,6 +2963,23 @@
 
     ??? example "Examples"
         - php/pie#634
+
+
+-   ![](https://github.com/php-curl-class.png?size=40){ width="40" loading=lazy align=left } php-curl-class
+
+    ---
+
+    ??? example "Examples"
+        - php-curl-class/php-curl-class#1261
+
+
+-   ![](https://github.com/pi-hole.png?size=40){ width="40" loading=lazy align=left } pi-hole
+
+    ---
+
+    ??? example "Examples"
+        - pi-hole/docker-pi-hole#2106
+        - pi-hole/pi-hole#6764
 
 
 -   ![](https://github.com/planetscale.png?size=40){ width="40" loading=lazy align=left } planetscale
@@ -3225,6 +3403,14 @@
         - renovatebot/renovate#42346
 
 
+-   ![](https://github.com/Renumics.png?size=40){ width="40" loading=lazy align=left } Renumics
+
+    ---
+
+    ??? example "Examples"
+        - Renumics/spotlight#649
+
+
 -   ![](https://github.com/reubeno.png?size=40){ width="40" loading=lazy align=left } reubeno
 
     ---
@@ -3299,6 +3485,14 @@
         - ruby/ruby#16273
 
 
+-   ![](https://github.com/ruby-shoryuken.png?size=40){ width="40" loading=lazy align=left } ruby-shoryuken
+
+    ---
+
+    ??? example "Examples"
+        - ruby-shoryuken/shoryuken#1280
+
+
 -   ![](https://github.com/rubygems.png?size=40){ width="40" loading=lazy align=left } rubygems
 
     ---
@@ -3343,6 +3537,7 @@
         - rust-lang/compiler-builtins#1115
         - rust-lang/crates.io#10176
         - rust-lang/crates.io#11203
+        - rust-lang/docker-rust#308
         - rust-lang/rust-clippy#13933
         - rust-lang/team#2412
         - rust-lang/this-week-in-rust#6721
@@ -3713,6 +3908,14 @@
 
     ??? example "Examples"
         - sympy/sympy#29641
+
+
+-   ![](https://github.com/takahirom.png?size=40){ width="40" loading=lazy align=left } takahirom
+
+    ---
+
+    ??? example "Examples"
+        - takahirom/roborazzi#1036
 
 
 -   ![](https://github.com/TanStack.png?size=40){ width="40" loading=lazy align=left } TanStack
@@ -4206,6 +4409,14 @@
 
     ??? example "Examples"
         - yamadashy/repomix#1212
+
+
+-   ![](https://github.com/Yeraze.png?size=40){ width="40" loading=lazy align=left } Yeraze
+
+    ---
+
+    ??? example "Examples"
+        - Yeraze/meshmonitor#6881
 
 
 -   ![](https://github.com/yt-dlp.png?size=40){ width="40" loading=lazy align=left } yt-dlp
