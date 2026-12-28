@@ -1395,9 +1395,44 @@
           "domain-owner": {
             "description": "The domain owner for AWS CodeArtifact authentication.",
             "type": "string"
+          },
+          "namespace": {
+            "description": "The namespace for Cloudsmith OIDC authentication.",
+            "type": "string"
+          },
+          "service-slug": {
+            "description": "The service account slug for Cloudsmith OIDC authentication.",
+            "type": "string"
+          },
+          "api-host": {
+            "description": "The API host for Cloudsmith OIDC authentication. Defaults to 'api.cloudsmith.io'.",
+            "type": "string"
+          },
+          "workload-identity-provider": {
+            "description": "The workload identity provider for Google Cloud OIDC authentication.",
+            "type": "string"
+          },
+          "service-account": {
+            "description": "The service account for Google Cloud OIDC authentication.",
+            "type": "string"
           }
         },
-        "required": ["type", "url"]
+        "required": ["type"],
+        "if": {
+          "properties": {
+            "type": {
+              "const": "hex-organization"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": ["url"]
+        }
       },
       "minProperties": 1
     },
