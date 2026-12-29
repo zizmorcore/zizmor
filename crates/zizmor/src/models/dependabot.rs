@@ -74,8 +74,6 @@ impl Dependabot {
 impl<'de> Validatable<'de> for Dependabot {
     type Target = dependabot::v2::Dependabot;
 
-    type Skeleton = yaml_serde::Mapping;
-
     fn validator() -> &'static jsonschema::Validator {
         &DEPENDABOT_VALIDATOR
     }

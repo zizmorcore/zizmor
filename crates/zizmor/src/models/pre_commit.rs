@@ -82,8 +82,6 @@ impl PreCommitConfig {
 impl<'de> Validatable<'de> for PreCommitConfig {
     type Target = pre_commit_models::config::Config;
 
-    type Skeleton = yaml_serde::Mapping;
-
     fn validator() -> &'static jsonschema::Validator {
         &PRE_COMMIT_CONFIG_VALIDATOR
     }
@@ -228,8 +226,6 @@ impl PreCommitHooks {
 
 impl<'de> Validatable<'de> for PreCommitHooks {
     type Target = pre_commit_models::hooks::Hooks;
-
-    type Skeleton = yaml_serde::Sequence;
 
     fn validator() -> &'static jsonschema::Validator {
         &PRE_COMMIT_HOOKS_VALIDATOR

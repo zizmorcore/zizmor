@@ -114,8 +114,6 @@ impl Action {
 impl<'de> Validatable<'de> for Action {
     type Target = action::Action;
 
-    type Skeleton = yaml_serde::Mapping;
-
     fn validator() -> &'static jsonschema::Validator {
         &ACTION_VALIDATOR
     }
