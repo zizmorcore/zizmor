@@ -9,6 +9,8 @@ of `zizmor`.
 
 ## Next (UNRELEASED)
 
+## 1.34.0
+
 ### New Features 🌈
 
 - **New audit**: [weak-keygen] detects weak key generation commands (#2649)
