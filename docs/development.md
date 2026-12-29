@@ -252,10 +252,9 @@ Add the workload to `WORKLOADS` in `bench/run.py`.
 
 ## Building the website
 
-`zizmor`'s website is built with [MkDocs](https://www.mkdocs.org/), which
-means you'll need a Python runtime to develop against it locally.
+`zizmor`'s website is built with [zensical](https://zensical.org).
 
-The easiest way to do this is to use @astral-sh/uv,
+The easiest way to run the website build is to use @astral-sh/uv,
 which is what `zizmor`'s own CI uses. See
 [the `uv` docs](https://docs.astral.sh/uv/getting-started/installation/) for
 installation instructions.
@@ -277,12 +276,12 @@ make site-live
 With `make site-live`, you should see something roughly like this:
 
 ```console
-INFO    -  Building documentation...
-INFO    -  Cleaning site directory
-INFO    -  Documentation built in 0.40 seconds
-INFO    -  [22:18:39] Watching paths for changes: 'docs', 'mkdocs.yml'
-INFO    -  [22:18:39] Serving on http://127.0.0.1:9999/zizmor/
-INFO    -  [22:18:40] Browser connected: http://127.0.0.1:9999/zizmor/development/
+uv run --only-group docs zensical serve
+Uninstalled 2 packages in 771ms
+Installed 2 packages in 115ms
+Serving /Users/ww/devel/zizmorcore/zizmor/site_html on http://127.0.0.1:9999
+Build started
+No issues found
 ```
 
 Visit the listed URL to see your live changes.
@@ -291,7 +290,7 @@ Visit the listed URL to see your live changes.
 
 `zizmor`'s website contains various static snippets. To update these:
 
-```
+```bash
 make snippets
 ```
 
@@ -313,7 +312,7 @@ format* as the other entries.
 
 Then, regenerate the trophy case:
 
-```
+```bash
 make trophies
 ```
 
@@ -419,6 +418,28 @@ The general procedure for changing an existing audit is:
 - Ensure that tests and samples at `tests/` reflect changed behaviour accordingly (e.g. the confidence for finding has changed)
 - Ensure that `docs/audits` reflect changed behaviour accordingly (e.g. an audit that is no longer pedantic)
 - Open your Pull Request!
+
+#### Updating zizmor's known contexts
+
+zizmor has an internal database of "known contexts" and their
+capabilities (i.e. what they can expand to), for use in audits
+like [template-injection].
+
+For example, `github.event.pull_request.title` is considered
+to have the "arbitrary" capability, since its contents are fully
+controlled by a potential attacker at runtime.
+
+Most of these context capabilities are generated automatically
+from GitHub's OpenAPI schema. However, GitHub's own schema
+is imperfect, and sometimes zizmor knows more about a context's
+actual capabilities than the schema can represent. In particular,
+zizmor is sometimes overly conservative, resulting in
+false-positive [template-injection] findings.
+
+To add a safe context capability override to zizmor:
+
+- Add the context to `zizmor/support/known-safe-contexts.txt`;
+- Run `make webhooks-to-contexts` to update the database that zizmor will embed.
 
 ## Changing `zizmor`'s CLI
 

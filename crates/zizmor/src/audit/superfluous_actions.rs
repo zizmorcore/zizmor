@@ -80,6 +80,12 @@ static SUPERFLUOUS_ACTIONS: LazyLock<Vec<(RepositoryUsesPattern, &str, Persona, 
                 Confidence::High,
             ),
             (
+                "benc-uk/workflow-dispatch".parse().unwrap(),
+                "use `gh workflow run` in a script step",
+                Persona::Regular,
+                Confidence::High,
+            ),
+            (
                 "addnab/docker-run-action".parse().unwrap(),
                 "use `docker run` in a script step, or use a container step",
                 Persona::Regular,

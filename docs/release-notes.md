@@ -26,6 +26,10 @@ of `zizmor`.
 
 - Remote input collection is now faster and uses less peak memory (#2602)
 
+- The [github-env] audit is now faster and uses less peak memory on small inputs (#2655)
+
+    Many thanks to @shaanmajid for implementing this improvement!
+
 ### Enhancements 🌱
 
 - The [unpinned-uses] audit now supports pre-commit config inputs (#2585)
@@ -40,6 +44,8 @@ of `zizmor`.
   finding spans (#2634)
 
 - The [archived-uses] audit now flags @getsentry/action-github-app-token (#2635)
+
+- The [superfluous-actions] audit now recognizes @benc-uk/workflow-dispatch (#2664)
 
 ### Bug Fixes 🐛
 
@@ -62,6 +68,11 @@ of `zizmor`.
   due to embedded newlines or other control characters (#2647)
 
     Many thanks to @edgarrmondragon for implementing this fix!
+
+- Fixed a bug where several contexts were incorrectly classified,
+  resulting in false positives in the [template-injection] audit (#2665)
+
+    Many thanks to @funnelfiasco for implementing this fix!
 
 ## 1.33.1
 
@@ -2296,51 +2307,6 @@ This is one of `zizmor`'s bigger recent releases! Key enhancements include:
 
 ### New Contributors
 * @hugovk made their first contribution in #61
-
-<!-- audit shortlinks -->
-
-[artipacked]: ./audits.md#artipacked
-[excessive-permissions]: ./audits.md#excessive-permissions
-[cache-poisoning]: ./audits.md#cache-poisoning
-[dangerous-triggers]: ./audits.md#dangerous-triggers
-[github-env]: ./audits.md#github-env
-[template-injection]: ./audits.md#template-injection
-[secrets-inherit]: ./audits.md#secrets-inherit
-[unpinned-uses]: ./audits.md#unpinned-uses
-[bot-conditions]: ./audits.md#bot-conditions
-[overprovisioned-secrets]: ./audits.md#overprovisioned-secrets
-[unredacted-secrets]: ./audits.md#unredacted-secrets
-[forbidden-uses]: ./audits.md#forbidden-uses
-[obfuscation]: ./audits.md#obfuscation
-[stale-action-refs]: ./audits.md#stale-action-refs
-[unsound-contains]: ./audits.md#unsound-contains
-[unpinned-images]: ./audits.md#unpinned-images
-[insecure-commands]: ./audits.md#insecure-commands
-[use-trusted-publishing]: ./audits.md#use-trusted-publishing
-[anonymous-definition]: ./audits.md#anonymous-definition
-[unsound-condition]: ./audits.md#unsound-condition
-[known-vulnerable-actions]: ./audits.md#known-vulnerable-actions
-[undocumented-permissions]: ./audits.md#undocumented-permissions
-[ref-version-mismatch]: ./audits.md#ref-version-mismatch
-[dependabot-execution]: ./audits.md#dependabot-execution
-[dependabot-cooldown]: ./audits.md#dependabot-cooldown
-[concurrency-limits]: ./audits.md#concurrency-limits
-[archived-uses]: ./audits.md#archived-uses
-[impostor-commit]: ./audits.md#impostor-commit
-[misfeature]: ./audits.md#misfeature
-[secrets-outside-env]: ./audits.md#secrets-outside-env
-[superfluous-actions]: ./audits.md#superfluous-actions
-[github-app]: ./audits.md#github-app
-[unpinned-tools]: ./audits.md#unpinned-tools
-[typosquat-uses]: ./audits.md#typosquat-uses
-[unsound-ternary]: ./audits.md#unsound-ternary
-[adhoc-packages]: ./audits.md#adhoc-packages
-[insecure-url-scheme]: ./audits.md#insecure-url-scheme
-[self-repository]: ./audits.md#self-repository
-[ref-confusion]: ./audits.md#ref-confusion
-[self-hosted-runner]: ./audits.md#self-hosted-runner
-[dangerous-checkout]: ./audits.md#dangerous-checkout
-[weak-keygen]: ./audits.md#weak-keygen
 
 [exit code]: ./usage.md#exit-codes
 

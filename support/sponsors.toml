@@ -8,6 +8,7 @@ former = true
 name = "Grafana Labs"
 url = "https://grafana.com/"
 img = "https://avatars.githubusercontent.com/u/7195757?s=100&v=4"
+thanks = true
 
 [[sponsors]]
 name = "Trail of Bits"
@@ -22,6 +23,7 @@ url = "https://github.com/ariccio"
 name = "Kusari"
 url = "https://kusari.dev"
 img = "https://avatars.githubusercontent.com/u/105390000?s=100&v=4"
+thanks = true
 
 [[sponsors]]
 name = "Tracebit"
@@ -55,3 +57,9 @@ url = "https://github.com/bevanjkay"
 [[sponsors]]
 name = "Joshua Sing"
 url = "https://github.com/joshuasing"
+
+[[sponsors]]
+name = "G-Research"
+url = "https://www.gresearch.co.uk/"
+img = "https://avatars.githubusercontent.com/u/21341965?s=100&v=4"
+thanks = true

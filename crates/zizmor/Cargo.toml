@@ -32,6 +32,7 @@ anstream.workspace = true
 anyhow.workspace = true
 async-compression.workspace = true
 async-trait.workspace = true
+bytes.workspace = true
 camino = { workspace = true, features = ["serde1"] }
 clap = { workspace = true, features = ["derive", "env"] }
 clap_complete.workspace = true
@@ -42,7 +43,6 @@ futures.workspace = true
 github-actions-expressions.workspace = true
 github-actions-models.workspace = true
 http.workspace = true
-http-cache-reqwest.workspace = true
 human-panic.workspace = true
 ignore.workspace = true
 indexmap.workspace = true
@@ -50,6 +50,7 @@ indicatif.workspace = true
 itertools.workspace = true
 jsonschema.workspace = true
 line-index.workspace = true
+moka.workspace = true
 owo-colors.workspace = true
 pre-commit-models.workspace = true
 regex.workspace = true

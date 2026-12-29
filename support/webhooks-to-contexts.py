@@ -23,7 +23,7 @@ import csv
 import os
 import sys
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from operator import itemgetter
 from pathlib import Path
 from typing import Literal
@@ -192,6 +192,7 @@ _WORKFLOW_TRIGGERS_TO_EVENTS: dict[str, list[str]] = {
         "requested",
     ],
 }
+
 # Represents the capability of an expanded expression from a
 # webhook's payload.
 # For example, `github.pull_request.title` would be `arbitrary` because
@@ -200,6 +201,24 @@ _WORKFLOW_TRIGGERS_TO_EVENTS: dict[str, list[str]] = {
 # can't influence its value in a structured manner. `structured` is a middle
 # ground where the attacker can influence the value, but only in a limited way.
 Capability = Literal["arbitrary"] | Literal["structured"] | Literal["fixed"]
+_CAPABILITY_ORDER = ("fixed", "structured", "arbitrary")
+
+
+# Overrides for specific, well-known leaf keys that lack a `format`. For example,
+# we know that any context that ends with `created_at` is `fixed`,
+# even if GitHub's schema is imprecise and lacks a `format`.
+_CAPABILITY_OVERRIDES: dict[str, Capability] = {
+    "created_at": "fixed",
+    "updated_at": "fixed",
+    "closed_at": "fixed",
+    "merged_at": "fixed",
+    "starred_at": "fixed",
+    "published_at": "fixed",
+    "pushed_at": "fixed",
+    "answer_chosen_at": "fixed",
+    "verified_at": "fixed",
+    "timestamp": "fixed",
+}
 
 
 def log(msg: str) -> None:
@@ -225,12 +244,26 @@ def walk_schema(
     # returning capabilities for all variants for subsequent unification.
     if isinstance(typ, list):
         for subtype in typ:
+            # A null alternative can't make a value more permissive. Emitting
+            # it for a nullable object or array would mark the container fixed.
+            if subtype == "null" and len(typ) > 1:
+                continue
             yield from walk_schema(schema, top, typ=subtype)
-            return
+        return
 
-    # Similarly for allOf/anyOf/oneOf: we try each listed subtype.
-    subschemas = ["allOf", "anyOf", "oneOf"]
-    for subschema in subschemas:
+    # All branches of allOf apply simultaneously. Unify alternatives within
+    # each branch first, then keep the least permissive capability per path.
+    if "allOf" in schema:
+        constraints: dict[str, Capability] = {}
+        for subtype in schema["allOf"]:
+            branch: dict[str, Capability] = {}
+            merge_capabilities(branch, walk_schema(subtype, top))
+            merge_capabilities(constraints, branch.items(), intersect=True)
+        yield from constraints.items()
+        return
+
+    # For anyOf/oneOf, any of the listed subtypes is possible.
+    for subschema in ("anyOf", "oneOf"):
         if subschema in schema:
             for subtype in schema[subschema]:
                 yield from walk_schema(subtype, top)
@@ -293,24 +326,28 @@ def walk_schema(
                     if "enum" in schema:
                         yield (top, "fixed")
                     else:
-                        # No format and no enum means we can't make any assumptions.
-                        yield (top, "arbitrary")
+                        # Without a format, enum, or override, we can't make
+                        # any assumptions.
+                        leaf = top.rsplit(".", 1)[-1]
+                        yield (top, _CAPABILITY_OVERRIDES.get(leaf, "arbitrary"))
                 case _:
                     assert False, f"Unknown string format: {format}"
         case _:
             assert False, f"Unknown schema type: {typ}"
 
 
-def unify_capabilities(old: Capability, new: Capability) -> Capability:
-    """
-    Unify two capabilities in favor of the more permissive one.
-    """
-    caps = {old, new}
-    if "arbitrary" in caps:
-        return "arbitrary"
-    if "structured" in caps:
-        return "structured"
-    return old
+def merge_capabilities(
+    patterns: dict[str, Capability],
+    entries: Iterable[tuple[str, Capability]],
+    *,
+    intersect: bool = False,
+) -> None:
+    """Prefer the more permissive capability unless both constraints apply."""
+    choose = min if intersect else max
+    for pattern, cap in entries:
+        if old_cap := patterns.get(pattern):
+            cap = choose(old_cap, cap, key=_CAPABILITY_ORDER.index)
+        patterns[pattern] = cap
 
 
 def process_schemas(
@@ -318,10 +355,7 @@ def process_schemas(
 ) -> dict[str, Capability]:
     top = "github.event"
     for schema in schemas:
-        for pattern, cap in walk_schema(schema, top):
-            if old_cap := patterns_to_capabilities.get(pattern):
-                cap = unify_capabilities(old_cap, cap)
-            patterns_to_capabilities[pattern] = cap
+        merge_capabilities(patterns_to_capabilities, walk_schema(schema, top))
 
     return patterns_to_capabilities
 
