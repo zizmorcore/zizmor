@@ -13,14 +13,246 @@ use crate::{
 pub(crate) struct AdhocPackages;
 
 impl AdhocPackages {
+    /// Strip a single pair of matching outer quotes from a shell argument.
+    fn unquote(arg: &str) -> &str {
+        arg.strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .or_else(|| arg.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+            .unwrap_or(arg)
+    }
+
     /// Whether a supported package-manager option consumes a separate value.
     /// Unknown options are assumed to take no value.
     fn option_takes_value(cmd: &str, option: &str) -> bool {
         match cmd {
+            "cargo" => matches!(option, "--config" | "-Z" | "-C" | "--color"),
+            "go" => matches!(option, "-C" | "--C"),
             "pnpm" => matches!(option, "-C" | "--dir" | "-F" | "--filter" | "--filter-prod"),
             "yarn" => matches!(option, "--cwd" | "--mutex" | "--cache-folder"),
             _ => false,
         }
+    }
+
+    /// Whether an option to `cargo install` or `cargo[-]binstall` consumes a
+    /// separate value argument.
+    fn cargo_install_option_takes_value(option: &str, is_binstall: bool) -> bool {
+        let common = matches!(
+            option,
+            "--version"
+                | "--vers"
+                | "--git"
+                | "--branch"
+                | "--tag"
+                | "--rev"
+                | "--bin"
+                | "--root"
+                | "--target"
+                | "--target-dir"
+                | "--index"
+                | "--registry"
+                | "--config"
+                | "--color"
+                | "-Z"
+        );
+        if common {
+            return true;
+        }
+        if is_binstall {
+            matches!(
+                option,
+                "--install-path"
+                    | "--cargo-root"
+                    | "--targets"
+                    | "--pkg-url"
+                    | "--pkg-fmt"
+                    | "--bin-dir"
+                    | "--strategies"
+                    | "--rate-limit"
+                    | "--log-level"
+                    | "--manifest-path"
+                    | "--min-tls-version"
+                    | "--root-certificates"
+            )
+        } else {
+            matches!(
+                option,
+                "--path"
+                    | "--example"
+                    | "-j"
+                    | "--jobs"
+                    | "-F"
+                    | "--features"
+                    | "--profile"
+                    | "--message-format"
+            )
+        }
+    }
+
+    /// Determine whether arguments to `cargo install` or `cargo[-]binstall`
+    /// install a crate from an external registry or Git source rather than a
+    /// local filesystem path.
+    fn is_cargo_install_adhoc<'a>(
+        mut args: impl Iterator<Item = &'a str>,
+        is_binstall: bool,
+        mut allow_leading_binstall_subcmd: bool,
+    ) -> bool {
+        let mut has_crate = false;
+        let mut has_git_source = false;
+        let mut after_double_dash = false;
+
+        while let Some(raw_arg) = args.next() {
+            let arg = Self::unquote(raw_arg);
+
+            if after_double_dash {
+                if !arg.is_empty() && !arg.starts_with('-') {
+                    has_crate = true;
+                }
+                continue;
+            }
+
+            if arg == "--" {
+                after_double_dash = true;
+                continue;
+            }
+
+            if let Some((opt_name, opt_val)) = arg
+                .split_once('=')
+                .filter(|(name, _)| name.starts_with('-'))
+            {
+                if (!is_binstall && opt_name == "--path")
+                    || (is_binstall && opt_name == "--manifest-path")
+                {
+                    return false;
+                }
+                if opt_name == "--git" && !opt_val.is_empty() {
+                    has_git_source = true;
+                }
+                continue;
+            }
+
+            if arg.starts_with('-') {
+                match arg {
+                    "--list" | "-h" | "--help" | "-V" => return false,
+                    "--path" if !is_binstall => return false,
+                    "--manifest-path" | "--self-install" if is_binstall => return false,
+                    "--git" => {
+                        let Some(val) = args.next().map(Self::unquote) else {
+                            return false;
+                        };
+                        if !val.is_empty() && !val.starts_with('-') {
+                            has_git_source = true;
+                        } else {
+                            return false;
+                        }
+                    }
+                    _ => {
+                        if Self::cargo_install_option_takes_value(arg, is_binstall)
+                            && args.next().is_none()
+                        {
+                            return false;
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // `cargo-binstall` accepts an optional leading `binstall` subcommand
+            // (`cargo-binstall binstall <crate>`) so it can be invoked both
+            // directly and as `cargo binstall`.
+            if allow_leading_binstall_subcmd && arg == "binstall" {
+                allow_leading_binstall_subcmd = false;
+                continue;
+            }
+            allow_leading_binstall_subcmd = false;
+
+            if !arg.is_empty() {
+                has_crate = true;
+            }
+        }
+
+        has_crate || has_git_source
+    }
+
+    /// Whether a `go` build/run option consumes a separate value argument.
+    fn go_build_option_takes_value(option: &str, is_run: bool) -> bool {
+        let normalized = option
+            .strip_prefix("--")
+            .or_else(|| option.strip_prefix('-'));
+        match normalized {
+            Some(
+                "C" | "p" | "asmflags" | "buildmode" | "compiler" | "covermode" | "coverpkg"
+                | "gccgoflags" | "gcflags" | "installsuffix" | "ldflags" | "mod" | "modfile"
+                | "overlay" | "pgo" | "pkgdir" | "tags" | "toolexec",
+            ) => true,
+            Some("exec") => is_run,
+            _ => false,
+        }
+    }
+
+    /// Whether a `go install` or `go run` package argument specifies an ad-hoc
+    /// `<module/cmd>@<version>` query rather than a local path, `.go` file, or
+    /// module-governed package.
+    fn is_go_adhoc_target(raw_arg: &str) -> bool {
+        let arg = Self::unquote(raw_arg);
+        if arg.starts_with('-') {
+            return false;
+        }
+        let Some((pkg, version)) = arg.split_once('@') else {
+            return false;
+        };
+        if pkg.is_empty() || version.is_empty() {
+            return false;
+        }
+        !(pkg == "."
+            || pkg == ".."
+            || pkg.starts_with("./")
+            || pkg.starts_with("../")
+            || pkg.starts_with(".\\")
+            || pkg.starts_with("..\\")
+            || pkg.starts_with('/')
+            || pkg.ends_with(".go"))
+    }
+
+    /// Determine whether arguments to `go install` or `go run` resolve a
+    /// package outside of the current module/lockfile context.
+    fn is_go_adhoc_install_or_run<'a>(
+        subcommand: &str,
+        mut args: impl Iterator<Item = &'a str>,
+    ) -> bool {
+        let is_run = subcommand == "run";
+
+        while let Some(raw_arg) = args.next() {
+            let arg = Self::unquote(raw_arg);
+            if arg == "--" {
+                return if is_run {
+                    args.next().is_some_and(Self::is_go_adhoc_target)
+                } else {
+                    args.any(Self::is_go_adhoc_target)
+                };
+            }
+
+            if arg.starts_with('-') {
+                if !arg.contains('=')
+                    && Self::go_build_option_takes_value(arg, is_run)
+                    && args.next().is_none()
+                {
+                    return false;
+                }
+                continue;
+            }
+
+            if is_run {
+                // Only the package target itself is resolved by `go run`; any
+                // trailing arguments are passed to the compiled program.
+                return Self::is_go_adhoc_target(raw_arg);
+            }
+
+            if Self::is_go_adhoc_target(raw_arg) {
+                return true;
+            }
+        }
+
+        false
     }
 
     /// Find the next subcommand after leading options and their known values.
@@ -90,6 +322,25 @@ impl AdhocPackages {
                 // A package name must follow, so a bare `pnpm add` isn't flagged.
                 matches!(subcommand, Some("add")) && args.any(|arg| !arg.starts_with('-'))
             }
+            "cargo" => {
+                let mut args = args.peekable();
+                // Skip an optional leading rustup toolchain selector (`+nightly`, `+1.85.0`).
+                if args.peek().is_some_and(|arg| {
+                    Self::unquote(arg).starts_with('+') && Self::unquote(arg).len() > 1
+                }) {
+                    args.next();
+                }
+                match Self::next_subcommand(cmd, &mut args) {
+                    Some("install") => Self::is_cargo_install_adhoc(args, false, false),
+                    Some("binstall") => Self::is_cargo_install_adhoc(args, true, false),
+                    _ => false,
+                }
+            }
+            "cargo-binstall" => Self::is_cargo_install_adhoc(args, true, true),
+            "go" => match Self::next_subcommand(cmd, &mut args) {
+                Some(sub @ ("install" | "run")) => Self::is_go_adhoc_install_or_run(sub, args),
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -246,6 +497,15 @@ mod tests {
             (r#"npm install "${{ env.PACKAGE }}""#, true),
             ("npm install ${{\n env.PACKAGE || '🦀'\n}}", true),
             ("npm ${{ env.COMMAND }} lodash", false),
+            // Rust (`cargo` / `cargo-binstall`) and Go (`go install` / `go run`) in pwsh.
+            ("cargo install ripgrep", true),
+            ("cargo install --path .", false),
+            ("cargo binstall cargo-nextest", true),
+            ("cargo-binstall -y cargo-nextest", true),
+            ("go install golang.org/x/vuln/cmd/govulncheck@latest", true),
+            ("go install ./cmd/app", false),
+            ("go run mvdan.cc/gofumpt@v0.7.0 .", true),
+            ("go run . admin@example.com", false),
         ] {
             // Check command boundaries and byte offsets as well as classification.
             let run = format!("Write-Host '🦀'\n{case}\nWrite-Host done");
@@ -424,6 +684,160 @@ mod tests {
             (&["pnpm", "workspace", "core", "add", "lodash"][..], false),
             (&["pnpm", "global", "add", "lodash"][..], false),
             (&["yarn", "recursive", "add", "lodash"][..], false),
+            // Rust: `cargo install` and `cargo binstall` / `cargo-binstall`.
+            (&["cargo", "install", "ripgrep"][..], true),
+            (&["cargo", "install", "ripgrep@14.1.0"][..], true),
+            (&["cargo", "install", "ripgrep", "fd-find"][..], true),
+            (&["cargo", "install", "--locked", "ripgrep"][..], true),
+            (
+                &["cargo", "install", "--version", "14.1.0", "ripgrep"][..],
+                true,
+            ),
+            (&["cargo", "+nightly", "install", "ripgrep"][..], true),
+            (
+                &[
+                    "cargo",
+                    "--config",
+                    "net.git-fetch-with-cli=true",
+                    "install",
+                    "ripgrep",
+                ][..],
+                true,
+            ),
+            (
+                &["cargo", "install", "--git", "https://github.com/sharkdp/fd"][..],
+                true,
+            ),
+            (
+                &["cargo", "install", "--git=https://github.com/sharkdp/fd"][..],
+                true,
+            ),
+            (&["cargo", "install", "--", "ripgrep"][..], true),
+            // Local `--path` installs and non-install queries should not be flagged.
+            (&["cargo", "install", "--path", "."][..], false),
+            (&["cargo", "install", "--path=crates/zizmor"][..], false),
+            (&["cargo", "install", "--locked", "--path", "."][..], false),
+            (&["cargo", "install"][..], false),
+            (&["cargo", "install", "--list"][..], false),
+            (&["cargo", "install", "--help"][..], false),
+            (&["cargo", "install", "-V"][..], false),
+            (&["cargo", "install", "--version", "14.1.0"][..], false),
+            (&["cargo", "install", "--git"][..], false),
+            (&["cargo", "build", "--release"][..], false),
+            (&["cargo", "test"][..], false),
+            (&["cargo", "run", "--", "install", "ripgrep"][..], false),
+            // `cargo binstall` and `cargo-binstall`.
+            (&["cargo", "binstall", "cargo-nextest"][..], true),
+            (
+                &["cargo", "binstall", "-y", "cargo-nextest@0.9.85"][..],
+                true,
+            ),
+            (&["cargo", "+stable", "binstall", "cargo-nextest"][..], true),
+            (&["cargo-binstall", "cargo-nextest"][..], true),
+            (&["cargo-binstall", "-y", "cargo-nextest"][..], true),
+            (
+                &["cargo-binstall", "binstall", "-y", "cargo-nextest"][..],
+                true,
+            ),
+            (&["cargo", "binstall"][..], false),
+            (&["cargo", "binstall", "--help"][..], false),
+            (
+                &["cargo", "binstall", "--manifest-path", "Cargo.toml"][..],
+                false,
+            ),
+            (&["cargo-binstall"][..], false),
+            (&["cargo-binstall", "binstall"][..], false),
+            (&["cargo-binstall", "--self-install"][..], false),
+            (
+                &["cargo-binstall", "--manifest-path=./Cargo.toml"][..],
+                false,
+            ),
+            // Go: `go install <module/cmd>@<version>` and `go run <module/cmd>@<version>`.
+            (
+                &["go", "install", "golang.org/x/vuln/cmd/govulncheck@latest"][..],
+                true,
+            ),
+            (&["go", "install", "mvdan.cc/gofumpt@v0.7.0"][..], true),
+            (
+                &[
+                    "go",
+                    "install",
+                    "-ldflags",
+                    "-s -w",
+                    "mvdan.cc/gofumpt@v0.7.0",
+                ][..],
+                true,
+            ),
+            (
+                &["go", "install", "./cmd/local", "mvdan.cc/gofumpt@v0.7.0"][..],
+                true,
+            ),
+            (
+                &[
+                    "go",
+                    "run",
+                    "golang.org/x/vuln/cmd/govulncheck@v1.1.4",
+                    "./...",
+                ][..],
+                true,
+            ),
+            (
+                &[
+                    "go",
+                    "run",
+                    "-tags",
+                    "ci",
+                    "mvdan.cc/gofumpt@latest",
+                    "-l",
+                    ".",
+                ][..],
+                true,
+            ),
+            (&["go", "install", "\"mvdan.cc/gofumpt@v0.7.0\""][..], true),
+            // Module-contextual `go install` (no `@version`), local targets, and
+            // `@` appearing inside build flags or runtime program arguments must not be flagged.
+            (&["go", "install"][..], false),
+            (&["go", "install", "."][..], false),
+            (&["go", "install", "./..."][..], false),
+            (&["go", "install", "./cmd/zizmor"][..], false),
+            (
+                &["go", "install", "golang.org/x/tools/cmd/stringer"][..],
+                false,
+            ),
+            (
+                &[
+                    "go",
+                    "install",
+                    "-ldflags",
+                    "-X main.email=dev@example.com",
+                    "./cmd/app",
+                ][..],
+                false,
+            ),
+            (
+                &[
+                    "go",
+                    "install",
+                    "-ldflags=-X main.email=dev@example.com",
+                    "./cmd/app",
+                ][..],
+                false,
+            ),
+            (&["go", "install", "example.com/tool@"][..], false),
+            (&["go", "install", "\"example.com/tool@\""][..], false),
+            (&["go", "install", "@latest"][..], false),
+            (&["go", "run", "."][..], false),
+            (&["go", "run", "main.go"][..], false),
+            (
+                &["go", "run", "./cmd/notify", "admin@example.com"][..],
+                false,
+            ),
+            (&["go", "run", "main.go", "admin@example.com"][..], false),
+            (&["go", "run", "./cmd/foo@latest"][..], false),
+            (&["go", "run", "../cmd/foo@latest"][..], false),
+            (&["go", "run", "main.go@latest"][..], false),
+            (&["go", "build", "./..."][..], false),
+            (&["go", "test", "./..."][..], false),
             // In the future we should consider catching wrapped commands, those using `sudo` and so on.
             // (&["sudo", "gem", "install", "rails"][..], true),
             // (&["bundle", "exec", "gem", "install", "rails"][..], true),

@@ -53,8 +53,10 @@ This audit currently detects ad-hoc installation patterns for the following ecos
 
 | Ecosystem | Tools |
 |-----------|-------|
+| Go | `go` |
 | JavaScript | `npm`, `yarn`, `pnpm` |
 | Ruby | `gem`, `bundle` |
+| Rust | `cargo`, `cargo-binstall` |
 
 ### Remediation
 

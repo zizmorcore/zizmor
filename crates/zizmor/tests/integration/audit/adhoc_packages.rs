@@ -150,87 +150,187 @@ fn test_adhoc_packages() -> anyhow::Result<()> {
        = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:110:14
+      --> @@INPUT@@:72:14
+       |
+    71 |       - name: vulnerable-10
+       |         ---- this step
+    72 |         run: cargo install ripgrep
+       |              ^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+       |
+       = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+      --> @@INPUT@@:75:14
+       |
+    74 |       - name: vulnerable-10a
+       |         ---- this step
+    75 |         run: cargo install --locked cargo-audit@0.21.2
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+       |
+       = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+      --> @@INPUT@@:78:14
+       |
+    77 |       - name: vulnerable-10b
+       |         ---- this step
+    78 |         run: cargo binstall -y cargo-nextest
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+       |
+       = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+      --> @@INPUT@@:81:14
+       |
+    80 |       - name: vulnerable-10c
+       |         ---- this step
+    81 |         run: cargo-binstall cargo-nextest
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+       |
+       = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+      --> @@INPUT@@:85:14
+       |
+    84 |       - name: vulnerable-11
+       |         ---- this step
+    85 |         run: go install golang.org/x/vuln/cmd/govulncheck@latest
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+       |
+       = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+      --> @@INPUT@@:88:14
+       |
+    87 |       - name: vulnerable-11a
+       |         ---- this step
+    88 |         run: go run mvdan.cc/gofumpt@v0.7.0 -l .
+       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+       |
+       = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+       --> @@INPUT@@:142:14
         |
-    109 |       - name: vulnerable-pwsh-1
+    141 |       - name: vulnerable-pwsh-1
         |         ---- this step
-    110 |         run: gem install rake
+    142 |         run: gem install rake
         |              ^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:114:14
+       --> @@INPUT@@:146:14
         |
-    113 |       - name: vulnerable-pwsh-2
+    145 |       - name: vulnerable-pwsh-2
         |         ---- this step
-    114 |         run: npm install lodash
+    146 |         run: npm install lodash
         |              ^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:118:14
+       --> @@INPUT@@:150:14
         |
-    117 |       - name: vulnerable-pwsh-3
+    149 |       - name: vulnerable-pwsh-3
         |         ---- this step
-    118 |         run: npm i lodash
+    150 |         run: npm i lodash
         |              ^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:122:14
+       --> @@INPUT@@:154:14
         |
-    121 |       - name: vulnerable-pwsh-4
+    153 |       - name: vulnerable-pwsh-4
         |         ---- this step
-    122 |         run: npm install lodash@1.2.3
+    154 |         run: npm install lodash@1.2.3
         |              ^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:124:14
+       --> @@INPUT@@:156:14
         |
-    123 |       - name: vulnerable-pwsh-4a
+    155 |       - name: vulnerable-pwsh-4a
         |         ---- this step
-    124 |         run: npm install lodash@^1.2.3
+    156 |         run: npm install lodash@^1.2.3
         |              ^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:130:11
+       --> @@INPUT@@:162:11
         |
-    127 |       - name: vulnerable-pwsh-5
+    159 |       - name: vulnerable-pwsh-5
         |         ---- this step
     ...
-    130 |           gem install foo
+    162 |           gem install foo
         |           ^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:135:14
+       --> @@INPUT@@:167:14
         |
-    134 |       - name: vulnerable-pwsh-6
+    166 |       - name: vulnerable-pwsh-6
         |         ---- this step
-    135 |         run: gem install foo bar baz
+    167 |         run: gem install foo bar baz
         |              ^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
     help[adhoc-packages]: ad-hoc installation of packages
-       --> @@INPUT@@:139:14
+       --> @@INPUT@@:171:14
         |
-    138 |       - name: vulnerable-pwsh-7
+    170 |       - name: vulnerable-pwsh-7
         |         ---- this step
-    139 |         run: gem install foo@1.2.3
+    171 |         run: gem install foo@1.2.3
         |              ^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
         |
         = note: audit confidence → High
 
-    22 findings: 0 informational, 22 low, 0 medium, 0 high
+    help[adhoc-packages]: ad-hoc installation of packages
+       --> @@INPUT@@:175:14
+        |
+    174 |       - name: vulnerable-pwsh-8
+        |         ---- this step
+    175 |         run: cargo install ripgrep
+        |              ^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+        |
+        = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+       --> @@INPUT@@:178:14
+        |
+    177 |       - name: vulnerable-pwsh-9
+        |         ---- this step
+    178 |         run: cargo binstall cargo-nextest
+        |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+        |
+        = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+       --> @@INPUT@@:181:14
+        |
+    180 |       - name: vulnerable-pwsh-10
+        |         ---- this step
+    181 |         run: go install golang.org/x/vuln/cmd/govulncheck@latest
+        |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+        |
+        = note: audit confidence → High
+
+    help[adhoc-packages]: ad-hoc installation of packages
+       --> @@INPUT@@:184:14
+        |
+    183 |       - name: vulnerable-pwsh-11
+        |         ---- this step
+    184 |         run: go run mvdan.cc/gofumpt@v0.7.0 .
+        |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ installs a package outside of a lockfile
+        |
+        = note: audit confidence → High
+
+    32 findings: 0 informational, 32 low, 0 medium, 0 high
     "
     );
 

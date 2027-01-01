@@ -67,6 +67,26 @@ jobs:
       - name: vulnerable-9b
         run: npm add lodash
 
+      # NOT OK: ad-hoc `cargo install` and `cargo binstall` / `cargo-binstall`.
+      - name: vulnerable-10
+        run: cargo install ripgrep
+
+      - name: vulnerable-10a
+        run: cargo install --locked cargo-audit@0.21.2
+
+      - name: vulnerable-10b
+        run: cargo binstall -y cargo-nextest
+
+      - name: vulnerable-10c
+        run: cargo-binstall cargo-nextest
+
+      # NOT OK: ad-hoc `go install` and `go run` with `@<version>`.
+      - name: vulnerable-11
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: vulnerable-11a
+        run: go run mvdan.cc/gofumpt@v0.7.0 -l .
+
       # TODO: enable once `pip install` is covered.
       # # NOT OK: ad-hoc `pip install`.
       # - name: vulnerable-13
@@ -100,6 +120,18 @@ jobs:
       # package-lock.json.
       - name: not-vulnerable-6
         run: npm install --no-fund
+
+      # OK: `cargo install --path` installs a local crate from the workspace.
+      - name: not-vulnerable-7
+        run: cargo install --path .
+
+      # OK: `go install` without `@version` and local `go run` operate within
+      # the committed module context.
+      - name: not-vulnerable-8
+        run: go install golang.org/x/tools/cmd/stringer
+
+      - name: not-vulnerable-9
+        run: go run ./cmd/notify admin@example.com
 
   vulnerable-pwsh:
     name: vulnerable-pwsh
@@ -138,6 +170,19 @@ jobs:
       - name: vulnerable-pwsh-7
         run: gem install foo@1.2.3
 
+      # NOT OK: ad-hoc `cargo` and `go` installs in pwsh.
+      - name: vulnerable-pwsh-8
+        run: cargo install ripgrep
+
+      - name: vulnerable-pwsh-9
+        run: cargo binstall cargo-nextest
+
+      - name: vulnerable-pwsh-10
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: vulnerable-pwsh-11
+        run: go run mvdan.cc/gofumpt@v0.7.0 .
+
   not-vulnerable-pwsh:
     name: not-vulnerable-pwsh
     runs-on: windows-latest
@@ -155,3 +200,10 @@ jobs:
       # OK: `bundle install` is fine and lockfile-respecting.
       - name: not-vulnerable-pwsh-3
         run: bundle install
+
+      # OK: local `cargo install --path` and local `go run` in pwsh.
+      - name: not-vulnerable-pwsh-4
+        run: cargo install --path .
+
+      - name: not-vulnerable-pwsh-5
+        run: go run . admin@example.com
